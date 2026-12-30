@@ -12,6 +12,7 @@ ASS 用 \\kf 逐字 karaoke 标签,libass 渲染,ffmpeg subtitles 滤镜烧进�
 import math
 import re
 import subprocess
+import unicodedata
 from pathlib import Path
 
 SR = 22050
@@ -124,6 +125,64 @@ def fetch_lrc(title: str, artist: str) -> tuple[str, str] | None:
     return None
 
 
+# 歌词文本清理与日语注音
+_JAPANESE = re.compile(r'[\u3040-\u30ff]')
+_KANA_ROMAJI = {
+    'あ':'a','い':'i','う':'u','え':'e','お':'o','か':'ka','き':'ki','く':'ku','け':'ke','こ':'ko',
+    'さ':'sa','し':'shi','す':'su','せ':'se','そ':'so','た':'ta','ち':'chi','つ':'tsu','て':'te','と':'to',
+    'な':'na','に':'ni','ぬ':'nu','ね':'ne','の':'no','は':'ha','ひ':'hi','ふ':'fu','へ':'he','ほ':'ho',
+    'ま':'ma','み':'mi','む':'mu','め':'me','も':'mo','や':'ya','ゆ':'yu','よ':'yo',
+    'ら':'ra','り':'ri','る':'ru','れ':'re','ろ':'ro','わ':'wa','を':'wo','ん':'n',
+    'が':'ga','ぎ':'gi','ぐ':'gu','げ':'ge','ご':'go','ざ':'za','じ':'ji','ず':'zu','ぜ':'ze','ぞ':'zo',
+    'だ':'da','ぢ':'ji','づ':'zu','で':'de','ど':'do','ば':'ba','び':'bi','ぶ':'bu','べ':'be','ぼ':'bo',
+    'ぱ':'pa','ぴ':'pi','ぷ':'pu','ぺ':'pe','ぽ':'po','ぁ':'a','ぃ':'i','ぅ':'u','ぇ':'e','ぉ':'o',
+    'ゃ':'ya','ゅ':'yu','ょ':'yo','っ':'','ー':'-', 'ゔ':'vu',
+}
+for _kana, _romaji in list(_KANA_ROMAJI.items()):
+    _KANA_ROMAJI[_kana.translate(str.maketrans('あいうえおかきくけこさしすせそたちつてとなにぬねのはひふへほまみむめもやゆよらりるれろわをんがぎぐげござじずぜぞだぢづでどばびぶべぼぱぴぷぺぽぁぃぅぇぉゃゅょっゔー', 'アイウエオカキクケコサシスセソタチツテトナニヌネノハヒフヘホマミムメモヤユヨラリルレロワヲンガギグゲゴザジズゼゾダヂヅデドバビブベボパピプペポァィゥェォャュョッヴー'))] = _romaji
+
+
+def repair_lyric_text(text: str) -> str:
+    """清理格式噪声，不做依赖上下文的歌词改写。"""
+    text = unicodedata.normalize('NFKC', str(text or ''))
+    text = re.sub(r'<[^>]+>', '', text).strip()
+    text = re.sub(r'[ \t]+', ' ', text)
+    # 常见英文转写把缩写拆成了 "don ' t"，只合并这一类明确格式错误。
+    text = re.sub(r"\b([A-Za-z]+)\s+(['’])\s*([A-Za-z]+)\b", r"\1\2\3", text)
+    text = re.sub(r'\s+([,.!?;:%])', r'\1', text)
+    return text
+
+
+def is_japanese(text: str) -> bool:
+    return bool(_JAPANESE.search(text or ''))
+
+
+def to_romaji(text: str) -> str:
+    """日语优先用 pykakasi 处理汉字，缺少依赖时至少转换假名。"""
+    if not is_japanese(text):
+        return ''
+    try:
+        from pykakasi import kakasi
+        conv = kakasi()
+        return ''.join(item['hepburn'] for item in conv.convert(text)).strip()
+    except (ImportError, TypeError, AttributeError):
+        return ''.join(_KANA_ROMAJI.get(ch, ch) for ch in text).strip()
+
+
+def repair_lyrics(lines: list[dict]) -> tuple[list[dict], list[str]]:
+    """返回修复后的歌词与英语格式检查问题。"""
+    out, issues = [], []
+    for index, line in enumerate(lines, 1):
+        text = repair_lyric_text(line.get('text', ''))
+        if re.search(r"[A-Za-z]\s+['’]", str(line.get('text', ''))):
+            issues.append(f'第{index}行修复了英语缩写空格')
+        item = {**line, 'text': text}
+        if is_japanese(text):
+            item['romaji'] = to_romaji(text)
+        out.append(item)
+    return out, issues
+
+
 # LRC 元数据行过滤:网易云/QQ 的写法都要覆盖(QQ 是"词:周杰伦"这种短前缀,
 # 还有"合声"这种变体);漏掉的话标题行会当第一句歌词,全局平移直接错几十秒。
 _LRC_JUNK = re.compile(
@@ -151,7 +210,7 @@ def parse_lrc(lrc: str, title: str = "", artist: str = "") -> list[dict]:
             continue
         out.append({"t": round(t, 3), "text": text})
     out.sort(key=lambda x: x["t"])
-    return out
+    return repair_lyrics(out)[0]
 
 
 # ---------- 人声短语检测与对齐(移植自 maiba-ktv lyrics_align.py,GPL-3.0) ----------
@@ -335,7 +394,7 @@ def align_lines(lines: list[dict], spans: list[tuple[float, float]]) -> tuple[li
             n_units = _line_units(l["text"])
             if cand_e > cand_s and 0.6 <= n_units / (cand_e - cand_s) <= 9.0:
                 s0, s1 = cand_s, cand_e
-        out.append({"t": round(t, 2), "text": l["text"], "_sweep": (round(s0, 2), round(s1, 2))})
+        out.append({**l, "t": round(t, 2), "_sweep": (round(s0, 2), round(s1, 2))})
     return out, f"fit={method} shift={shift:+.2f}s anchors={len(anchors)}/{len(lines)} drift={med:.2f}s"
 
 
@@ -368,7 +427,10 @@ def build_ass(lines: list[dict], title: str, artist: str) -> str:
         for c, w in zip(text, weights):
             cs = max(int(round((end - start) * 100 * w / total)), 4)
             kparts.append(rf"{{\kf{cs}}}{c}")
-        events.append(f"Dialogue: 0,{ts(ln['t'] - 0.15)},{ts(end + 1.2)},KTV,,0,0,0,,{ ''.join(kparts)}")
+        subtitle = ''.join(kparts)
+        if ln.get('romaji'):
+            subtitle = rf"{{\fs30\kf0}}{ln['romaji']}\N{{\rKTV}}{subtitle}"
+        events.append(f"Dialogue: 0,{ts(ln['t'] - 0.15)},{ts(end + 1.2)},KTV,,0,0,0,,{subtitle}")
 
     header = f"""[Script Info]
 Title: {artist} - {title}

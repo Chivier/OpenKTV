@@ -19,6 +19,7 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
 RUN uv pip install --python /app/.venv/bin/python \
       fastapi uvicorn python-multipart opencc-python-reimplemented==0.1.7
 
+RUN uv pip install --python /app/.venv/bin/python --no-cache pykakasi
 WORKDIR /srv
 COPY app ./app
 
