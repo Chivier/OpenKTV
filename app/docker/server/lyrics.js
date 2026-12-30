@@ -39,7 +39,7 @@ module.exports = function createLyricsRouter({ db, log }) {
         },
         signal: controller.signal,
       });
-      return await res.json();
+      try { return await res.json(); } catch (_) { return {}; }
     } finally {
       clearTimeout(timer);
     }
@@ -54,7 +54,63 @@ module.exports = function createLyricsRouter({ db, log }) {
         headers: { Referer: 'https://y.qq.com', 'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) Chrome/120' },
         signal: controller.signal,
       });
-      return await res.json();
+      try { return await res.json(); } catch (_) { return {}; }
+    } finally {
+      clearTimeout(timer);
+    }
+  }
+
+  function ruleValidate(lines) {
+    const issues = [];
+    for (let i = 0; i < lines.length; i++) {
+      if (!lines[i].text || !Number.isFinite(lines[i].t)) issues.push(`第${i + 1}行内容或时间无效`);
+      if (i && lines[i].t < lines[i - 1].t) issues.push(`第${i + 1}行时间倒序`);
+      if (i && lines[i].t - lines[i - 1].t > 180) issues.push(`第${i + 1}行间隔异常`);
+    }
+    return { status: issues.length ? 'failed' : 'passed', provider: 'rules', confidence: issues.length ? 0 : 1, issues };
+  }
+
+  async function validateWithAstra(song, lines) {
+    const rule = ruleValidate(lines);
+    const base = (process.env.AI_BASE_URL || '').replace(/\/$/, '');
+    const key = process.env.AI_API_KEY || '';
+    if (process.env.LYRICS_VALIDATE !== '1' || !base || !key || rule.status === 'failed') return rule;
+
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), 15000);
+    try {
+      const model = process.env.LYRICS_AI_MODEL || process.env.AI_MODEL || 'gpt-astra';
+      const body = {
+        model,
+        temperature: 0,
+        max_tokens: 300,
+        messages: [
+          { role: 'system', content: '你是KTV歌词质检器。只判断歌词是否像指定歌曲的正常歌词，不能改写歌词，严格只返回JSON：{"valid":true,"confidence":0.0,"issues":[]}。无法确认时valid为false。' },
+          { role: 'user', content: JSON.stringify({ song: { title: song.title, artist: song.artist || '' }, lines: lines.map(x => x.text).slice(0, 160) }) },
+        ],
+      };
+      const response = await fetch(`${base}/chat/completions`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${key}` },
+        body: JSON.stringify(body),
+        signal: controller.signal,
+      });
+      if (!response.ok) throw new Error(`AI HTTP ${response.status}`);
+      const data = await response.json();
+      const text = String(data.choices?.[0]?.message?.content || '');
+      const match = text.match(/\{[\s\S]*\}/);
+      if (!match) throw new Error('AI 未返回 JSON');
+      const result = JSON.parse(match[0]);
+      const confidence = Number(result.confidence);
+      const valid = result.valid === true && Number.isFinite(confidence) && confidence >= 0.6;
+      return {
+        status: valid ? 'passed' : 'review',
+        provider: model,
+        confidence: Number.isFinite(confidence) ? Math.max(0, Math.min(1, confidence)) : 0,
+        issues: Array.isArray(result.issues) ? result.issues.slice(0, 8).map(String) : [],
+      };
+    } catch (e) {
+      return { status: 'unavailable', provider: process.env.LYRICS_AI_MODEL || process.env.AI_MODEL || 'gpt-astra', confidence: 0, issues: [e.message] };
     } finally {
       clearTimeout(timer);
     }
@@ -130,9 +186,32 @@ module.exports = function createLyricsRouter({ db, log }) {
           }
         }
       }
-      const payload = { lyrics, source, fetched_at: Date.now() };
+      if (!lyrics) {
+        // LRCLIB 作为公开 LRC 兜底。网易云/QQ 被限流或返回非 JSON 时，不能让整首歌变成 502。
+        try {
+          const q = encodeURIComponent(`${song.title} ${song.artist || ''}`.trim());
+          const r = await fetch(`https://lrclib.net/api/search?q=${q}`, { headers: { 'User-Agent': 'OpenKTV/1.0' } });
+          const list = r.ok ? await r.json() : [];
+          const hit = (Array.isArray(list) ? list : []).find(x => x.syncedLyrics &&
+            (!song.artist || String(x.artistName || '').toLowerCase().includes(String(song.artist).toLowerCase()) ||
+              String(song.artist).toLowerCase().includes(String(x.artistName || '').toLowerCase())));
+          if (hit) {
+            const parsed = parseLrc(hit.syncedLyrics);
+            if (parsed.length >= 5) {
+              lyrics = parsed;
+              source = `LRCLIB · ${hit.artistName || ''}《${hit.trackName || hit.name || song.title}》`;
+            }
+          }
+        } catch (e) {
+          log.warn('LYRICS', `LRCLIB 兜底失败(《${song.title}》): ${e.message}`);
+        }
+      }
+      const validation = lyrics
+        ? await validateWithAstra(song, lyrics)
+        : { status: 'no-lyrics', provider: 'rules', confidence: 0, issues: ['没有找到匹配歌词'] };
+      const payload = { lyrics, source, validation, fetched_at: Date.now() };
       try { fs.writeFileSync(cacheFile, JSON.stringify(payload)); } catch (_) { /* 缓存失败不影响返回 */ }
-      log.info('LYRICS', `《${song.title}》${lyrics ? `取到 ${lyrics.length} 行(${source})` : '未找到匹配歌词'}`);
+      log.info('LYRICS', `《${song.title}》${lyrics ? `取到 ${lyrics.length} 行(${source})` : '未找到匹配歌词'}${validation.status !== 'passed' ? ` 校验:${validation.status}` : ''}`);
       res.json(payload);
     } catch (e) {
       log.warn('LYRICS', `歌词获取失败(《${song.title}》): ${e.message}`);

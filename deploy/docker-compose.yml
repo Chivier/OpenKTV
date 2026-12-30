@@ -22,6 +22,8 @@ services:
       - AI_BASE_URL=http://YOUR-LLM-HOST:4000/v1   # OpenAI兼容接口(litellm/ollama/new-api均可),不配则AI功能返回503
       - AI_API_KEY=sk-your-key
       - AI_MODEL=glm-5.3-flash
+      - LYRICS_VALIDATE=0                  # 歌词质检开关,启用后调用 OpenAI 兼容的 GPT Astra 接口
+      - LYRICS_AI_MODEL=gpt-astra           # 歌词质检模型,留空则复用 AI_MODEL
     volumes:
       - /vol1/1000/docker/openktv/data:/data
       - /vol2/1000/ktv/mv:/mv/library1
