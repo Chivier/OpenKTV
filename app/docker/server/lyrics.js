@@ -1,14 +1,13 @@
 // 歌词服务 —— Phase 3 新增:网易云 LRC 获取 + 本地缓存 + 解析。
 //
-// 网易云的搜索经常把翻唱/Live版排在前面,这里做简单评分:歌手名精确包含
-// +3、歌名互相包含 +2、疑似伴奏/翻唱 -2,分数<=0 视为没找到(宁缺毋滥,
-// 免得给《晴天》配上小爱翻唱版的时间轴)。
+// 标题清洗、简繁统一后匹配曲名和演唱者，避免单字歌名误命中其他歌曲。
 // LRC 是"行级"时间戳,逐字扫光由前端按行内进度线性插值——不是真实逐字
 // 对齐,但视觉上就是 KTV 那个味道;时间轴整体偏移可用电视端 ±0.5s 校准。
 
 const express = require('express');
 const fs = require('fs');
 const path = require('path');
+const simplify = require('opencc-js').Converter({ from: 'tw', to: 'cn' });
 
 module.exports = function createLyricsRouter({ db, log }) {
   const router = express.Router();
@@ -21,7 +20,7 @@ module.exports = function createLyricsRouter({ db, log }) {
       const m = line.match(/^\[(\d{1,2}):(\d{1,2})(?:[.:](\d{1,3}))?\](.*)$/);
       if (!m) continue;
       const t = (+m[1]) * 60 + (+m[2]) + (m[3] ? parseFloat(`0.${m[3]}`) : 0);
-      const text = m[4].trim();
+      const text = simplify(m[4].trim());
       if (text) out.push({ t: Math.round(t * 1000) / 1000, text });
     }
     out.sort((a, b) => a.t - b.t);
@@ -129,15 +128,22 @@ module.exports = function createLyricsRouter({ db, log }) {
     try {
       const cached = JSON.parse(fs.readFileSync(cacheFile, 'utf8'));
       // 命中的永久用缓存;空结果一天内不重试,避免每首都白等一次超时
-      if (cached.lyrics || cached.lookupVersion === 2 && Date.now() - (cached.fetched_at || 0) < 86400000) {
+      if (cached.lyrics || cached.lookupVersion === 3 && Date.now() - (cached.fetched_at || 0) < 86400000) {
+        for (const line of cached.lyrics || []) line.text = simplify(line.text);
+        if (cached.source) cached.source = simplify(cached.source);
         return res.json(cached);
       }
     } catch (_) { /* 无缓存 */ }
 
     try {
       // 导入标题可能被截断在“知我（《剑来”，合唱歌手也常被平台分开标注。
-      const wantTitle = song.title.replace(/\s*[（(【].*$/, '').trim().replace(/^《([^》]+)》$/, '$1') || song.title;
-      const artists = (song.artist || '').split(/[&、,，/]/).map(x=>x.trim()).filter(Boolean);
+      const title = song.title.match(/《([^《》]+)》/)?.[1] || song.title;
+      const wantTitle = title.replace(/\s*[（(【『].*$/, '').replace(/^[《“]|[》”]$/g, '').trim() || title;
+      const artists = (song.artist || '').split(/[&、,，/]|\s+(?:feat|ft)\.\s*/i).map(x=>x.trim())
+        .filter(x=>x && !['未知歌手','片尾曲','主题曲','插曲','片头曲'].includes(x));
+      const key = value => simplify(value.trim()).toLowerCase();
+      const matches = (name, credits) => key(name) === key(wantTitle) &&
+        (!artists.length || artists.some(a => key(credits).includes(key(a))));
       const query = `${wantTitle} ${artists.at(-1) || ''}`.trim();
       // 网易云搜索爱把翻唱/Live顶到前面(搜「晴天 周杰伦」首页全是翻唱),
       // 策略:逐页找,歌手已知时必须命中歌手(+3)才算数,找不到宁可无歌词。
@@ -148,13 +154,7 @@ module.exports = function createLyricsRouter({ db, log }) {
         for (const s of (search.result || {}).songs || []) {
           const name = s.name || '';
           const candidates = (s.artists || []).map(a => a.name);
-          let score = 0;
-          if (artists.some(a => candidates.includes(a))) score += 3;
-          if (name.includes(wantTitle) || wantTitle.includes(name)) score += 2;
-          // 翻唱/Live/伴奏版降分;「XX版」要单独锚定歌名尾部,拼上歌手后 $ 会失效
-          if (/伴奏|翻唱|cover|live/i.test(name) || /版$/.test(name.trim())) score -= 2;
-          const need = song.artist ? 5 : 2; // 有歌手信息时必须歌手+歌名双命中
-          if (score >= need && (!best || score > best.score)) best = { ...s, score };
+          if (matches(name, candidates.join(','))) { best = s; break; }
         }
       }
       let lyrics = null;
@@ -175,10 +175,7 @@ module.exports = function createLyricsRouter({ db, log }) {
         const qqBest = qqList.find(s => {
           const name = s.songname || '';
           const singers = (s.singer || []).map(a => a.name).join(',');
-          const titleOk = name.includes(wantTitle) || wantTitle.includes(name);
-          const artistOk = !song.artist || artists.some(a=>singers.includes(a));
-          const junk = /live|伴奏|翻唱|版$|cover/i.test(name.trim());
-          return titleOk && artistOk && !junk;
+          return matches(name, singers);
         });
         if (qqBest) {
           const qly = await qq(`/lyric/fcgi-bin/fcg_query_lyric_new.fcg?songmid=${qqBest.songmid}&format=json&nobase64=1`);
@@ -196,8 +193,7 @@ module.exports = function createLyricsRouter({ db, log }) {
           const r = await fetch(`https://lrclib.net/api/search?q=${q}`, { headers: { 'User-Agent': 'OpenKTV/1.0' }, signal: AbortSignal.timeout(6000) });
           const list = r.ok ? await r.json() : [];
           const hit = (Array.isArray(list) ? list : []).find(x => x.syncedLyrics &&
-            String(x.trackName || x.name || '').trim().toLowerCase() === wantTitle.toLowerCase() &&
-            (!artists.length || artists.some(a => String(x.artistName || '').toLowerCase().includes(a.toLowerCase()))));
+            matches(x.trackName || x.name || '', x.artistName || ''));
           if (hit) {
             const parsed = parseLrc(hit.syncedLyrics);
             if (parsed.length >= 5) {
@@ -209,10 +205,11 @@ module.exports = function createLyricsRouter({ db, log }) {
           log.warn('LYRICS', `LRCLIB 兜底失败(《${song.title}》): ${e.message}`);
         }
       }
+      if (source) source = simplify(source);
       const validation = lyrics
         ? await validateWithAstra(song, lyrics)
         : { status: 'no-lyrics', provider: 'rules', confidence: 0, issues: ['没有找到匹配歌词'] };
-      const payload = { lookupVersion: 2, lyrics, source, validation, fetched_at: Date.now() };
+      const payload = { lookupVersion: 3, lyrics, source, validation, fetched_at: Date.now() };
       try { fs.writeFileSync(cacheFile, JSON.stringify(payload)); } catch (_) { /* 缓存失败不影响返回 */ }
       log.info('LYRICS', `《${song.title}》${lyrics ? `取到 ${lyrics.length} 行(${source})` : '未找到匹配歌词'}${validation.status !== 'passed' ? ` 校验:${validation.status}` : ''}`);
       res.json(payload);

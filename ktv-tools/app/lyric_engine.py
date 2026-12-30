@@ -22,6 +22,16 @@ _UA = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) Chrome/120"
 
 # ---------- 歌词获取(网易云严格匹配 → QQ音乐兜底,与主服务 lyrics.js 同策略) ----------
 
+def lyric_metadata(title: str, artist: str) -> tuple[str, list[str]]:
+    """清理视频标题，只把有辨识度的演唱者用于检索，不改曲库文件名。"""
+    quoted = re.search(r'《([^《》]+)》', title)
+    name = quoted[1] if quoted else title
+    name = re.sub(r'\s*[（(【『].*$', '', name).strip(' 《》“”') or title
+    singers = [a.strip() for a in re.split(r'[&、,，/]|\s+feat\. ?|\s+ft\. ?', artist, flags=re.I)
+               if a.strip() not in ('', '未知歌手', '片尾曲', '主题曲', '插曲', '片头曲')]
+    return name, singers
+
+
 def fetch_lrc(title: str, artist: str) -> tuple[str, str] | None:
     """返回 (lrc文本, 来源描述) 或 None。"""
     import requests
@@ -33,7 +43,17 @@ def fetch_lrc(title: str, artist: str) -> tuple[str, str] | None:
         r = s.get("https://music.163.com" + path, headers={"Referer": "https://music.163.com"}, timeout=10)
         return r.json()
 
-    want = re.sub(r"\s*[(【].*?[)】]\s*", "", title).strip()
+    from opencc import OpenCC
+    simplify = OpenCC('t2s').convert
+    title, singers = lyric_metadata(title, artist)
+    want = simplify(title).casefold()
+    artist = singers[-1] if singers else ''
+
+    def matches(name, credits):
+        actual = simplify(credits).casefold()
+        return (simplify(name.strip()).casefold() == want and
+                (not singers or any(simplify(a).casefold() in actual for a in singers)))
+
     best = None
     try:
         for page in range(2):
@@ -42,26 +62,19 @@ def fetch_lrc(title: str, artist: str) -> tuple[str, str] | None:
             for it in (d.get("result") or {}).get("songs") or []:
                 name = it.get("name") or ""
                 arts = ",".join(a.get("name", "") for a in it.get("artists") or [])
-                score = 0
-                if artist and artist in arts:
-                    score += 3
-                if want in name or name in want:
-                    score += 2
-                if re.search(r"伴奏|翻唱|cover|live", name, re.I) or name.strip().endswith("版"):
-                    score -= 2
-                need = 5 if artist else 2
-                if score >= need and (best is None or score > best[0]):
-                    best = (score, it)
+                if matches(name, arts):
+                    best = it
+                    break
             if best:
                 break
     except Exception:
         best = None
     if best:
         try:
-            it = best[1]
+            it = best
             d = netease(f"/api/song/lyric?id={it['id']}&lv=1&kv=1&tv=-1")
             lrc = (d.get("lrc") or {}).get("lyric") or ""
-            if lrc.count("[") >= 5:
+            if len(parse_lrc(lrc, title, artist)) >= 5:
                 arts = ",".join(a.get("name", "") for a in it.get("artists") or [])
                 return lrc, f"网易云 · {arts}《{it.get('name')}》"
         except Exception:
@@ -79,11 +92,7 @@ def fetch_lrc(title: str, artist: str) -> tuple[str, str] | None:
         for it in lst:
             name = it.get("songname") or ""
             arts = ",".join(a.get("name", "") for a in it.get("singer") or [])
-            if not (want in name or name in want):
-                continue
-            if artist and artist not in arts:
-                continue
-            if re.search(r"live|伴奏|翻唱|cover", name, re.I) or name.strip().endswith("版"):
+            if not matches(name, arts):
                 continue
             pick = it
             break
@@ -94,24 +103,24 @@ def fetch_lrc(title: str, artist: str) -> tuple[str, str] | None:
                 headers={"Referer": "https://y.qq.com"}, timeout=10,
             )
             lrc = r.json().get("lyric") or ""
-            if lrc.count("[") >= 5:
+            if len(parse_lrc(lrc, title, artist)) >= 5:
                 arts = ",".join(a.get("name", "") for a in pick.get("singer") or [])
                 return lrc, f"QQ音乐 · {arts}《{pick.get('songname')}》"
     except Exception:
         pass
 
     # LRCLIB 公开 LRC 兜底。网易云或 QQ 音乐不可用时仍可完成常见歌曲的逐字字幕。
-    try:
-        r = s.get('https://lrclib.net/api/search', params={'q': f'{title} {artist}'.strip()}, timeout=10)
-        rows = r.json() if r.ok else []
-        pick = next((it for it in rows if it.get('syncedLyrics') and (
-            not artist or str(artist).lower() in str(it.get('artistName', '')).lower() or
-            str(it.get('artistName', '')).lower() in str(artist).lower()
-        )), None)
-        if pick:
-            return pick['syncedLyrics'], f"LRCLIB · {pick.get('artistName', '')}《{pick.get('trackName') or pick.get('name') or title}》"
-    except Exception:
-        pass
+    for singer in reversed(singers or ['']):
+        try:
+            r = s.get('https://lrclib.net/api/search', params={'q': f'{title} {singer}'.strip()}, timeout=8)
+            for it in r.json() if r.ok else []:
+                name = it.get('trackName') or it.get('name') or ''
+                credits = it.get('artistName') or ''
+                lrc = it.get('syncedLyrics') or ''
+                if matches(name, credits) and len(parse_lrc(lrc, title, artist)) >= 5:
+                    return lrc, f'LRCLIB · {credits}《{name}》'
+        except (requests.RequestException, ValueError):
+            continue
     return None
 
 
@@ -389,7 +398,11 @@ def process(path: Path, title: str, artist: str,
     if not got:
         return None
     lrc, source = got
-    lines = parse_lrc(lrc, title, artist)
+    from opencc import OpenCC
+    simplify = OpenCC('t2s').convert
+    title = lyric_metadata(title, artist)[0]
+    title, artist, source = map(simplify, (title, artist, source))
+    lines = parse_lrc(simplify(lrc), title, artist)
     if len(lines) < 5:
         return None
     import tempfile

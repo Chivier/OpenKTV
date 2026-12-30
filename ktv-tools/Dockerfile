@@ -17,7 +17,7 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
     && rm -rf /var/lib/apt/lists/*
 
 RUN uv pip install --python /app/.venv/bin/python \
-      fastapi uvicorn python-multipart
+      fastapi uvicorn python-multipart opencc-python-reimplemented==0.1.7
 
 WORKDIR /srv
 COPY app ./app

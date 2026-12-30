@@ -563,6 +563,8 @@ function renderTasks(tasks){
     const label=failed ? (stMap[stage]||'处理')+'失败' : stMap[stage]||t.status;
     const detail=failed?t.error:t.result?.filename;
     const metrics=[`已用 ${taskDuration(t.elapsed_seconds)}`];
+    const lyricStatus={burned:'已内嵌歌词','native-ktv':'原视频字幕','no-lyrics':'未匹配歌词',failed:'歌词制作失败',off:'播放时查找歌词'}[t.result?.lyrics];
+    if(t.status==='done' && lyricStatus) metrics.push(lyricStatus);
     if(!terminal(t)){
       if(queued) metrics.push(Number.isInteger(t.queue_ahead)?`前方 ${t.queue_ahead} 个任务`:'前方数量未知');
       else if(Number.isFinite(t.stage_seconds?.[stage])) metrics.push(`本阶段 ${taskDuration(t.stage_seconds[stage])}`);
