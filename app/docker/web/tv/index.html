@@ -197,7 +197,7 @@
 <script src="https://cdnjs.cloudflare.com/ajax/libs/hls.js/1.5.13/hls.min.js" defer></script>
 <style>
 :root{
-  --bg:#07071a;--navy:#0d0d2b;
+  --bg:#111213;--navy:#1e2022;
   --ac:#c736f7;--ac2:#36d9f7;--pink:#ff4f9b;
   --text:#fff;--sub:rgba(255,255,255,.5);
   --g1:linear-gradient(135deg,#ff4f9b,#ff2255);
@@ -214,7 +214,7 @@
 html,body{width:100%;height:100%;width:100vw;height:100vh;overflow:hidden;background:var(--bg);color:var(--text);
   font-family:"FZZhunYuan","Yuanti SC","STYuanti-SC","HarmonyOS Sans SC","MiSans","PingFang SC","Microsoft YaHei",sans-serif}
 #bg{position:fixed;top:0;right:0;bottom:0;left:0;pointer-events:none;z-index:0;
-  background:radial-gradient(circle at 10% 50%,rgba(199,54,247,.12),transparent 40%),
+  background:radial-gradient(circle at 10% 50%,rgba(255,105,60,.12),transparent 40%),
              radial-gradient(circle at 90% 20%,rgba(54,169,247,.12),transparent 40%)}
 /* 视频 */
 .video-home{position:absolute;top:0;right:0;bottom:0;left:0;width:100%;height:100%;object-fit:contain;display:block;z-index:1;pointer-events:none}
@@ -245,7 +245,7 @@ html,body{width:100%;height:100%;width:100vw;height:100vh;overflow:hidden;backgr
   border:1px solid rgba(255,255,255,.2);background:rgba(255,255,255,.06);
   font-size:16px;cursor:pointer;transition:.2s;white-space:nowrap;flex-shrink:0;color:#fff;
   outline:none;-webkit-tap-highlight-color:transparent}
-.nb:hover,.nb[data-f].focused{border-color:var(--ac);background:rgba(199,54,247,.25);color:var(--ac);transform:scale(1.06)}
+.nb:hover,.nb[data-f].focused{border-color:var(--ac);background:rgba(255,105,60,.25);color:var(--ac);transform:scale(1.06)}
 .nb.act{background:var(--g6);border-color:transparent;color:#fff}
 .badge{background:var(--pink);color:#fff;border-radius:999px;padding:0 5px;font-size:14px}
 /* 右上角信号图标：反映与后端 WebSocket 的连接状态 */
@@ -308,12 +308,12 @@ html,body{width:100%;height:100%;width:100vw;height:100vh;overflow:hidden;backgr
      font-size 让文字始终保持一行完整显示。 */
   display:block;width:100%;align-self:stretch;white-space:nowrap;overflow:hidden;text-align:center}
 /* 焦点/悬停/选中：背景色块+边框变色+放大，但颜色保持白色，不像全屏 .ob 按钮那样变青色 */
-.mvbtn:hover,.mvbtn[data-f].focused{background:rgba(199,54,247,.3);border-color:var(--ac);transform:scale(1.1)}
+.mvbtn:hover,.mvbtn[data-f].focused{background:rgba(255,105,60,.3);border-color:var(--ac);transform:scale(1.1)}
 .mvbtn:hover .mvlbl,.mvbtn[data-f].focused .mvlbl{color:#fff}
-.mvbtn.act{background:rgba(199,54,247,.45);border-color:var(--ac);color:var(--ac2)}
+.mvbtn.act{background:rgba(255,105,60,.45);border-color:var(--ac);color:var(--ac2)}
 .mvbtn.act .mvlbl{color:var(--ac2)}
 #now-idle{position:absolute;top:0;right:0;bottom:0;left:0;display:flex;flex-direction:column;align-items:center;
-  justify-content:center;background:radial-gradient(circle at 30% 50%,rgba(199,54,247,.2),transparent),var(--navy);
+  justify-content:center;background:radial-gradient(circle at 30% 50%,rgba(255,105,60,.2),transparent),var(--navy);
   gap:10px;z-index:2}
 .idle-big{font-size:58px;font-weight:900;letter-spacing:4px;font-family:"PingFang SC","Microsoft YaHei",sans-serif;
   background:linear-gradient(90deg,var(--ac2),var(--ac),var(--pink));
@@ -325,7 +325,7 @@ html,body{width:100%;height:100%;width:100vw;height:100vh;overflow:hidden;backgr
 .ni-t{font-size:24px;font-weight:700}.ni-m{font-size:16px;color:rgba(255,255,255,.65);margin-top:2px}
 /* QR - 修复双码 */
 #qr-corner{position:absolute;top:10px;right:10px;background:rgba(0,0,0,.65);
-  backdrop-filter:blur(8px);border-radius:12px;padding:8px;text-align:center;z-index:4;pointer-events:none}
+  backdrop-filter:blur(8px);border-radius:12px;padding:8px;text-align:center;z-index:4;cursor:pointer}
 #home-qr canvas{display:block!important;border-radius:5px}
 #home-qr img{display:none!important}
 .qr-lbl{font-size:14px;color:rgba(255,255,255,.6);margin-top:4px}
@@ -354,9 +354,9 @@ html,body{width:100%;height:100%;width:100vw;height:100vh;overflow:hidden;backgr
 .rq-h{font-size:17px;font-weight:700;color:var(--ac2);margin-bottom:8px;display:flex;align-items:center;flex-shrink:0}
 .rq-cnt{font-size:15px;color:var(--sub);margin-left:auto}
 #rq-list{flex:1;overflow-y:auto;display:flex;flex-direction:column;scrollbar-gutter:stable}
-#rq-list::-webkit-scrollbar{width:3px}#rq-list::-webkit-scrollbar-thumb{background:rgba(199,54,247,.4);border-radius:2px}
+#rq-list::-webkit-scrollbar{width:3px}#rq-list::-webkit-scrollbar-thumb{background:rgba(255,105,60,.4);border-radius:2px}
 .rq-i{padding:7px 9px;border-radius:9px;background:rgba(255,255,255,.05);flex-shrink:0}
-.rq-i.rq-p{background:rgba(199,54,247,.2);border:1px solid rgba(199,54,247,.4)}
+.rq-i.rq-p{background:rgba(255,105,60,.2);border:1px solid rgba(255,105,60,.4)}
 .rq-t{font-size:16px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .rq-m{font-size:14px;color:var(--sub);margin-top:1px}
 /* Footer */
@@ -388,12 +388,12 @@ html,body{width:100%;height:100%;width:100vw;height:100vh;overflow:hidden;backgr
   background:rgba(255,255,255,.1);font-size:16px;transition:.2s;color:#fff}
 .ob .oi{font-size:26px;display:flex;align-items:center;justify-content:center}
 .ob .oi svg{width:26px;height:26px;display:block}
-.ob:hover,.ob[data-f].focused{background:rgba(199,54,247,.3);border-color:var(--ac);transform:scale(1.08)}
-.ob.act{background:rgba(199,54,247,.45);border-color:var(--ac)}
+.ob:hover,.ob[data-f].focused{background:rgba(255,105,60,.3);border-color:var(--ac);transform:scale(1.08)}
+.ob.act{background:rgba(255,105,60,.45);border-color:var(--ac)}
 /* 全屏右侧队列 */
 #fsq{position:fixed;top:0;right:0;bottom:0;width:280px;z-index:53;
   background:rgba(7,5,22,.97);backdrop-filter:blur(20px);
-  border-left:1px solid rgba(199,54,247,.35);
+  border-left:1px solid rgba(255,105,60,.35);
   transform:translateX(100%);transition:transform .3s;display:flex;flex-direction:column}
 #fsq.open{transform:translateX(0)}
 .fsq-h{padding:16px 14px;font-size:19px;font-weight:700;color:var(--ac2);
@@ -402,7 +402,7 @@ html,body{width:100%;height:100%;width:100vw;height:100vh;overflow:hidden;backgr
   display:flex;align-items:center;justify-content:center;cursor:pointer;font-size:19px}
 .fsq-body{flex:1;overflow-y:auto;padding:10px 12px;scrollbar-gutter:stable}
 .fsq-row{padding:9px 10px;border-radius:10px;background:rgba(255,255,255,.05);margin-bottom:6px}
-.fsq-row.fsq-p{background:rgba(199,54,247,.18);border:1px solid rgba(199,54,247,.4)}
+.fsq-row.fsq-p{background:rgba(255,105,60,.18);border:1px solid rgba(255,105,60,.4)}
 .fsq-t{font-size:17px;font-weight:600}.fsq-m{font-size:15px;color:var(--sub);margin-top:2px}
 /* 通用底部面板 */
 .pd{position:fixed;top:0;right:0;bottom:0;left:0;z-index:60;background:rgba(0,0,0,.6);display:none;align-items:flex-end}
@@ -418,14 +418,14 @@ html,body{width:100%;height:100%;width:100vw;height:100vh;overflow:hidden;backgr
 .pc{width:42px;height:42px;border-radius:50%;background:rgba(255,255,255,.08);
   display:flex;align-items:center;justify-content:center;font-size:20px;cursor:pointer}
 .pb{flex:1;overflow-y:auto;padding:12px 20px;scrollbar-gutter:stable}
-.pb::-webkit-scrollbar{width:4px}.pb::-webkit-scrollbar-thumb{background:rgba(199,54,247,.3);border-radius:2px}
+.pb::-webkit-scrollbar{width:4px}.pb::-webkit-scrollbar-thumb{background:rgba(255,105,60,.3);border-radius:2px}
 /* 均衡器面板 */
 .eq-list{display:flex;flex-direction:column;align-items:center}
 .eq-list>*:not(:last-child){margin-bottom:10px}
 @supports (gap:1px){.eq-list{gap:10px}.eq-list>*{margin:0}}
 .eq-opt{width:100%;max-width:420px;padding:18px 20px;border-radius:12px;background:rgba(255,255,255,.06);
   border:1.5px solid rgba(255,255,255,.12);font-size:19px;font-weight:600;cursor:pointer;transition:.2s;text-align:center;box-sizing:border-box}
-.eq-opt:hover,.eq-opt[data-f].focused{border-color:var(--ac2);background:rgba(54,217,247,.15);transform:scale(1.03)}
+.eq-opt:hover,.eq-opt[data-f].focused{border-color:var(--ac2);background:rgba(255,146,107,.15);transform:scale(1.03)}
 .eq-opt.sel{background:var(--g7);border-color:transparent}
 /* 全屏面板 */
 .pd-full{position:fixed;top:0;right:0;bottom:0;left:0;z-index:60;background:var(--bg);display:none;flex-direction:column}
@@ -454,7 +454,7 @@ html,body{width:100%;height:100%;width:100vw;height:100vh;overflow:hidden;backgr
      和 App 自己这套(.focused类)完全独立的原生描边矩形——outline:none 专门
      用来关掉这一个，不影响下面 .focused 的自定义高亮效果。 */
   outline:none;-webkit-tap-highlight-color:transparent}
-.pf-pg-btn:hover,.pf-pg-btn[data-f].focused{background:rgba(199,54,247,.3);border-color:var(--ac);transform:scale(1.1)}
+.pf-pg-btn:hover,.pf-pg-btn[data-f].focused{background:rgba(255,105,60,.3);border-color:var(--ac);transform:scale(1.1)}
 .pf-pg-info{font-size:19px;color:var(--sub)}
 /* Bug2修复：字母键盘放大2倍 */
 .alpha-disp{background:rgba(255,255,255,.07);border:1px solid rgba(255,255,255,.12);
@@ -490,7 +490,7 @@ html,body{width:100%;height:100%;width:100vw;height:100vh;overflow:hidden;backgr
      scrollbar-gutter: stable both-edges 让浏览器无论滚动条是否需要显示，
      都预留左右对称的滚动条空间，内容区宽度和列宽从头到尾保持不变。 */
   overflow-x:hidden;scrollbar-gutter:stable both-edges}
-.ag::-webkit-scrollbar{width:4px}.ag::-webkit-scrollbar-thumb{background:rgba(199,54,247,.3);border-radius:2px}
+.ag::-webkit-scrollbar{width:4px}.ag::-webkit-scrollbar-thumb{background:rgba(255,105,60,.3);border-radius:2px}
 .ag-card{display:flex;flex-direction:column;align-items:center;cursor:pointer;
   transition:.15s;padding:8px 4px;border-radius:12px;min-width:0}
 /* Bug修复："持续焦点"——之前用 :hover 和 [data-f].focused 共用同一条高亮规则，
@@ -509,12 +509,12 @@ html,body{width:100%;height:100%;width:100vw;height:100vh;overflow:hidden;backgr
 .ag-cnt{font-size:14px;color:var(--sub)}
 /* 歌曲列表 */
 .song-list{flex:1;overflow-y:auto;display:flex;flex-direction:column;scrollbar-gutter:stable}
-.song-list::-webkit-scrollbar{width:4px}.song-list::-webkit-scrollbar-thumb{background:rgba(199,54,247,.3);border-radius:2px}
+.song-list::-webkit-scrollbar{width:4px}.song-list::-webkit-scrollbar-thumb{background:rgba(255,105,60,.3);border-radius:2px}
 /* 歌名菜单：左右两栏，取代原来的整页单列+分页 */
 .song-list-2col{display:grid;grid-template-columns:1fr 1fr;grid-auto-flow:row;gap:11px 16px;align-content:start}
 .so-row{display:flex;align-items:center;padding:14px 11px;border-radius:11px;
   background:rgba(255,255,255,.05);transition:.15s}
-.so-row:hover{background:rgba(199,54,247,.12)}
+.so-row:hover{background:rgba(255,105,60,.12)}
 .so-num{width:32px;height:32px;border-radius:50%;background:var(--g3);
   display:flex;align-items:center;justify-content:center;font-size:16px;flex-shrink:0}
 .so-info{flex:1;min-width:0}
@@ -522,20 +522,20 @@ html,body{width:100%;height:100%;width:100vw;height:100vh;overflow:hidden;backgr
 .so-a{font-size:15px;color:var(--sub);margin-top:2px}
 .so-acts{display:flex;flex-shrink:0}
 .btn-add{padding:5px 12px;border-radius:8px;background:var(--g6);font-size:15px;cursor:pointer;border:none;color:#fff;outline:none;-webkit-tap-highlight-color:transparent}
-.btn-add[data-f].focused,.btn-add:hover{background:var(--ac2);color:#07071a;transform:scale(1.12)}
+.btn-add[data-f].focused,.btn-add:hover{background:var(--ac2);color:#111213;transform:scale(1.12)}
 .btn-fav{width:36px;height:36px;border-radius:7px;background:rgba(255,255,255,.08);
   border:none;cursor:pointer;font-size:17px;display:flex;align-items:center;justify-content:center;color:#fff;
   outline:none;-webkit-tap-highlight-color:transparent}
 .btn-fav.faved{background:rgba(255,79,155,.3);color:var(--pink)}
-.btn-fav[data-f].focused,.btn-fav:hover{background:rgba(54,217,247,.4);color:var(--ac2);transform:scale(1.18)}
+.btn-fav[data-f].focused,.btn-fav:hover{background:rgba(255,146,107,.4);color:var(--ac2);transform:scale(1.18)}
 /* 队列行 */
 .qr-row{display:flex;align-items:center;padding:9px 11px;border-radius:11px;
   background:rgba(255,255,255,.04);margin-bottom:6px}
-.qr-row.qrp{background:rgba(199,54,247,.15);border:1px solid rgba(199,54,247,.4)}
+.qr-row.qrp{background:rgba(255,105,60,.15);border:1px solid rgba(255,105,60,.4)}
 .qr-num{font-size:15px;color:var(--sub);width:26px;text-align:center}
 .qr-info{flex:1;min-width:0}.qr-t{font-size:17px;font-weight:600}.qr-m{font-size:15px;color:var(--sub);margin-top:2px}
 .ma{padding:4px 10px;border-radius:7px;font-size:15px;cursor:pointer;border:none;color:#fff}
-.ma[data-f].focused,.ma:hover{background:var(--ac2);color:#07071a;transform:scale(1.12)}
+.ma[data-f].focused,.ma:hover{background:var(--ac2);color:#111213;transform:scale(1.12)}
 .qr-acts{display:flex;flex-shrink:0}
 .qr-acts>*:not(:last-child){margin-right:5px}
 @supports (gap:1px){.qr-acts{gap:5px}.qr-acts>*{margin:0}}
@@ -546,7 +546,7 @@ html,body{width:100%;height:100%;width:100vw;height:100vh;overflow:hidden;backgr
 /* 爱唱榜 */
 .chart-row{display:flex;align-items:center;padding:9px 11px;border-radius:11px;
   background:rgba(255,255,255,.04);margin-bottom:5px}
-.chart-row:hover{background:rgba(199,54,247,.12)}
+.chart-row:hover{background:rgba(255,105,60,.12)}
 .ck{width:30px;text-align:center;font-size:17px;font-weight:800}
 .r1{color:#ffd700}.r2{color:#c0c0c0}.r3{color:#cd7f32}
 .chart-info{flex:1;min-width:0}.ct{font-size:17px;font-weight:600}.cm{font-size:15px;color:var(--sub);margin-top:2px}
@@ -554,12 +554,12 @@ html,body{width:100%;height:100%;width:100vw;height:100vh;overflow:hidden;backgr
 .set-r{display:flex;align-items:center;padding:13px 0;border-bottom:1px solid rgba(255,255,255,.05)}
 .set-r:last-child{border:none}.set-l{flex:1;font-size:17px}.set-v{color:var(--sub);font-size:16px;margin-right:8px}
 #toast{position:fixed;top:16px;left:50%;transform:translateX(-50%) translateY(-70px);
-  background:rgba(20,20,50,.96);border:1px solid rgba(199,54,247,.4);
+  background:rgba(20,20,50,.96);border:1px solid rgba(255,105,60,.4);
   padding:8px 18px;border-radius:10px;font-size:17px;z-index:99;backdrop-filter:blur(12px);transition:transform .28s}
 #toast.show{transform:translateX(-50%) translateY(0)}
-.pc[data-f].focused,.pc:hover{background:rgba(54,217,247,.3);color:var(--ac2);transform:scale(1.15)}
+.pc[data-f].focused,.pc:hover{background:rgba(255,146,107,.3);color:var(--ac2);transform:scale(1.15)}
 /* 通用兜底：没有专门写聚焦样式的 data-f 元素，一律用"颜色+放大"表现，不用任何描边框 */
-[data-f].focused{background:rgba(54,217,247,.25);transform:scale(1.08)}
+[data-f].focused{background:rgba(255,146,107,.25);transform:scale(1.08)}
 
 /* ============================================================
    响应式：竖屏(手机)/横屏(电视)布局切换
@@ -791,12 +791,14 @@ html[data-layout="mobile"] .song-list-2col{grid-template-columns:1fr}
   .alpha-disp>*{margin:0}
 }
 </style>
+<link rel="stylesheet" href="/m/studio.css">
+<link rel="stylesheet" href="stage.css">
 </head>
 <body>
 <div id="bg"></div>
 <div id="home">
   <nav id="topbar">
-    <div class="logo">OpenKTV</div>
+    <div class="wordmark">OpenKTV</div>
     <button class="nb" data-f onclick="openPanel('search')"><span class="nbi"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg></span> 搜索</button>
     <button class="nb" data-f onclick="openPanel('queue')"><span class="nbi"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="8" y1="6" x2="21" y2="6"/><line x1="8" y1="12" x2="21" y2="12"/><line x1="8" y1="18" x2="21" y2="18"/><line x1="3" y1="6" x2="3.01" y2="6"/><line x1="3" y1="12" x2="3.01" y2="12"/><line x1="3" y1="18" x2="3.01" y2="18"/></svg></span> 已点<span class="badge" id="qbadge">0</span></button>
     <div id="conn-status" class="conn-badge bad" title="与后端服务器连接状态"><span class="nbi" id="conn-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="1" y1="1" x2="23" y2="23"/><path d="M16.72 11.06A10.94 10.94 0 0 1 19 12.55"/><path d="M5 12.55a10.94 10.94 0 0 1 5.17-2.39"/><path d="M10.71 5.05A16 16 0 0 1 22.58 9"/><path d="M1.42 9a15.91 15.91 0 0 1 4.7-2.88"/><path d="M8.53 16.11a6 6 0 0 1 6.95 0"/><line x1="12" y1="20" x2="12.01" y2="20"/></svg></span><span id="conn-lbl">连接中…</span></div>
@@ -808,9 +810,9 @@ html[data-layout="mobile"] .song-list-2col{grid-template-columns:1fr}
       <div id="now-panel" data-f onclick="enterFullscreen()">
         <video id="ktv-video" class="video-home" playsinline></video>
         <div id="video-loading"><div class="vl-spinner"></div><div class="vl-text">加载中…</div></div>
-        <div id="now-idle"><div class="idle-big">OpenKTV</div><div class="idle-sub">扫码点歌 · 大屏沉浸演唱</div></div>
+        <div id="now-idle"><div class="stage-copy"><div class="stage-kicker">OPENKTV　 /　 LIVE</div><div class="stage-title">今晚<br>谁先唱？</div><p>用手机扫码，点第一首歌</p></div><span class="disc"></span></div>
         <div id="now-info"><div class="ni-t" id="ni-title">—</div><div class="ni-m" id="ni-meta">—</div></div>
-        <div id="qr-corner" onclick="event.stopPropagation();openPanel('qr')"><div id="home-qr"></div><div class="qr-lbl">扫码点歌</div></div>
+
       </div>
       <div id="mv-ctrl">
         <button class="mvbtn" data-f onclick="openPanel('eq')"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><line x1="4" y1="21" x2="4" y2="14"/><line x1="4" y1="10" x2="4" y2="3"/><line x1="12" y1="21" x2="12" y2="12"/><line x1="12" y1="8" x2="12" y2="3"/><line x1="20" y1="21" x2="20" y2="16"/><line x1="20" y1="12" x2="20" y2="3"/><line x1="1" y1="14" x2="7" y2="14"/><line x1="9" y1="8" x2="15" y2="8"/><line x1="17" y1="16" x2="23" y2="16"/></svg><span class="mvlbl">均衡器</span></button>
@@ -823,19 +825,20 @@ html[data-layout="mobile"] .song-list-2col{grid-template-columns:1fr}
       </div>
     </div>
     <div id="mid-cards">
-      <div class="mc mc-name" data-f onclick="openPF('order')"><span class="cn">歌名</span><span class="ci">🎵</span></div>
-      <div class="mc mc-artist" data-f onclick="openPF('artists')"><span class="cn">歌星</span><span class="ci">🎤</span></div>
-      <div class="mc mc-history" data-f onclick="openPF('history')"><span class="cn">常唱</span><span class="ci">⭐</span></div>
-      <div class="mc mc-fav" data-f onclick="openPF('favorites')"><span class="cn">收藏</span><span class="ci">❤️</span></div>
+      <div class="mc mc-name" data-f onclick="openPF('order')"><span class="cn">歌名</span><span class="ci"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M9 18V5l12-2v13M9 5v4l12-2M9 18a3 3 0 1 1-3-3h3M21 16a3 3 0 1 1-3-3h3"/></svg></span></div>
+      <div class="mc mc-artist" data-f onclick="openPF('artists')"><span class="cn">歌手</span><span class="ci"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M9 5a3 3 0 0 1 6 0v6a3 3 0 0 1-6 0zM5 10v1a7 7 0 0 0 14 0v-1M12 18v4M9 22h6"/></svg></span></div>
+      <div class="mc mc-history" data-f onclick="openPF('history')"><span class="cn">常唱</span><span class="ci"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M12 3a9 9 0 1 0 9 9M12 7v5l4 2M16 3h5v5"/></svg></span></div>
+      <div class="mc mc-fav" data-f onclick="openPF('favorites')"><span class="cn">收藏</span><span class="ci"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M12 21 3 12C-2 5 7 0 12 6c5-6 14-1 9 6Z"/></svg></span></div>
     </div>
     <div id="right-queue">
-      <div class="rq-h">♪ 已点队列<span class="rq-cnt" id="rq-cnt">0首</span></div>
-      <div id="rq-list"><div style="color:var(--sub);font-size:16px;text-align:center;padding:16px">暂无点歌</div></div>
+        <div id="qr-corner" onclick="event.stopPropagation();openPanel('qr')"><div id="home-qr"></div><div class="qr-lbl">扫码点歌<small>手机点歌与遥控</small></div></div>
+      <div class="rq-h">已点歌曲<span class="rq-cnt" id="rq-cnt">0首</span></div>
+      <div id="rq-list"><div style="color:var(--sub);font-size:16px;text-align:center;padding:16px">队列为空</div></div>
     </div>
   </div>
   <div id="footer">
-    <div class="fb-r">
-      <div class="fb" data-f onclick="openPanel('settings')">⚙ 设置</div>
+    <div class="fb" id="scan-mobile" data-f onclick="openPanel('qr')">扫码点歌</div><div class="fb-r">
+      <div class="fb" data-f onclick="openPanel('settings')">设置</div>
     </div>
   </div>
 </div>
@@ -892,7 +895,7 @@ html[data-layout="mobile"] .song-list-2col{grid-template-columns:1fr}
   </div></div></div>
 </div>
 <div class="pd" id="pd-settings" onclick="if(event.target===this)closePanel('settings')">
-  <div class="ps"><div class="ph"><h3>⚙ 设置</h3><div class="pc" data-f onclick="closePanel('settings')">✕</div></div>
+  <div class="ps"><div class="ph"><h3>设置</h3><div class="pc" data-f onclick="closePanel('settings')">✕</div></div>
   <div class="pb">
     <div class="set-r"><span class="set-l">服务器</span><span class="set-v" id="s-host">—</span></div>
     <div class="set-r"><span class="set-l">曲库歌曲</span><span class="set-v" id="s-songs">—</span></div>
@@ -1080,11 +1083,11 @@ updateClock();
 setInterval(updateClock,1000);
 function devId(){let id=localStorage.getItem('jydev');if(!id){id='tv-'+Math.random().toString(36).substr(2,9);localStorage.setItem('jydev',id);}return id;}
 // QR
-(function(){const q=document.getElementById('home-qr');q.innerHTML='';new QRCode(q,{text:MOBILE,width:88,height:88,colorDark:'#07071a',correctLevel:QRCode.CorrectLevel.M});})();
+(function(){const q=document.getElementById('home-qr');q.innerHTML='';new QRCode(q,{text:MOBILE,width:128,height:128,colorDark:'#111213',correctLevel:QRCode.CorrectLevel.M});})();
 // 需求4：手机端点击"扫码点歌"文字后弹出的浮层里，另外渲染一份更大尺寸的二维码
 // （同一个 MOBILE 链接），供观看者自己截图/让同伴扫码，不依赖上面那个已被
 // CSS 隐藏的小二维码节点。
-(function(){const q=document.getElementById('home-qr-popup');if(!q)return;q.innerHTML='';new QRCode(q,{text:MOBILE,width:200,height:200,colorDark:'#07071a',correctLevel:QRCode.CorrectLevel.M});})();
+(function(){const q=document.getElementById('home-qr-popup');if(!q)return;q.innerHTML='';new QRCode(q,{text:MOBILE,width:200,height:200,colorDark:'#111213',correctLevel:QRCode.CorrectLevel.M});})();
 // ═══════════════════════════════════════════════
 // VoiceManager：统一原唱/伴唱切换接口
 // 类型1（声道型）：单音频流立体声，左=伴唱，右=原唱，切换时复制声道到双耳
@@ -1317,7 +1320,7 @@ function renderAll(){
   document.getElementById('qbadge').textContent=queueData.length;
   document.getElementById('rq-cnt').textContent=queueData.length+'首';
   const rq=document.getElementById('rq-list');
-  if(!queueData.length){rq.innerHTML='<div style="color:var(--sub);font-size:16px;text-align:center;padding:16px">暂无点歌</div>';}
+  if(!queueData.length){rq.innerHTML='<div style="color:var(--sub);font-size:16px;text-align:center;padding:16px">队列为空</div>';}
   else{rq.innerHTML='';queueData.forEach(q=>{const d=document.createElement('div');d.className='rq-i'+(q.status==='playing'?' rq-p':'');d.innerHTML=`<div class="rq-t">${q.status==='playing'?'♪ ':''}${q.title}</div><div class="rq-m">${q.artist||''} · ${q.nickname}</div>`;rq.appendChild(d);});}
   if(isFS&&document.getElementById('fsq').classList.contains('open'))renderFsQueue();
   if(document.getElementById('pd-queue').classList.contains('open'))loadQueue();
@@ -1481,7 +1484,7 @@ function hideOverlay(){fsOv.classList.remove('show');if(isFS)fsTap.classList.add
 fsOv.addEventListener('click',e=>{if(!e.target.closest('.ob,#ov-back,#prog-bar')){clearTimeout(ovTimer);ovTimer=setTimeout(hideOverlay,5000);}});
 function toggleFsQueue(){const q=document.getElementById('fsq');q.classList.toggle('open');if(q.classList.contains('open'))renderFsQueue();}
 function closeFsQueue(){document.getElementById('fsq').classList.remove('open');}
-function renderFsQueue(){const el=document.getElementById('fsq-list');el.innerHTML='';if(!queueData.length){el.innerHTML='<div style="color:var(--sub);font-size:16px;text-align:center;padding:20px">暂无点歌</div>';return;}queueData.forEach(q=>{const d=document.createElement('div');d.className='fsq-row'+(q.status==='playing'?' fsq-p':'');d.innerHTML=`<div class="fsq-t">${q.status==='playing'?'♪ ':''}${q.title}</div><div class="fsq-m">${q.artist||''} · ${q.nickname}</div>`;el.appendChild(d);});}
+function renderFsQueue(){const el=document.getElementById('fsq-list');el.innerHTML='';if(!queueData.length){el.innerHTML='<div style="color:var(--sub);font-size:16px;text-align:center;padding:20px">队列为空</div>';return;}queueData.forEach(q=>{const d=document.createElement('div');d.className='fsq-row'+(q.status==='playing'?' fsq-p':'');d.innerHTML=`<div class="fsq-t">${q.status==='playing'?'♪ ':''}${q.title}</div><div class="fsq-m">${q.artist||''} · ${q.nickname}</div>`;el.appendChild(d);});}
 // 焦点记忆栈：进入任何二级/三级面板前，把当前屏幕正焦点的元素记下来，
 // 退出时尝试把焦点还原到原来那个元素上，而不是每次都跳回默认起点。
 let focusStack=[];
@@ -1709,7 +1712,7 @@ function renderSongs(el,songs){
 async function toggleFav(id,btn){const key='fav_'+id,faved=localStorage.getItem(key)==='1';if(faved){await fetch(`/api/favorites/${id}?device=${devId()}`,{method:'DELETE'});localStorage.removeItem(key);btn.classList.remove('faved');showToast('已取消收藏');}else{await fetch(`/api/favorites/${id}`,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({device:devId()})});localStorage.setItem(key,'1');btn.classList.add('faved');showToast('已收藏 ❤');};allFav=[];}
 async function addSong(id,title){await fetch('/api/queue',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({song_id:id,nickname:'TV点歌'})});showToast(`《${title}》已加入队列 🎶`);}
 // 各面板加载
-function loadQueue(){const el=document.getElementById('pl-queue');el.innerHTML='';if(!queueData.length){el.innerHTML='<div style="color:#555;text-align:center;padding:30px">暂无点歌</div>';return;}queueData.forEach((q,i)=>{const d=document.createElement('div');d.className='qr-row'+(q.status==='playing'?' qrp':'');d.innerHTML=`<div class="qr-num">${q.status==='playing'?'♪':i+1}</div><div class="qr-info"><div class="qr-t">${q.title}</div><div class="qr-m">${q.artist||''} · ${q.nickname}${q.status==='playing'?' <span style="color:var(--ac)">播放中</span>':''}</div></div><div class="qr-acts">${q.status!=='playing'?`<button class="ma ma-top" data-f onclick="topQ(${q.queue_id})">置顶</button>`:''}<button class="ma ma-del" data-f onclick="delQ(${q.queue_id})">✕</button></div>`;el.appendChild(d);});}
+function loadQueue(){const el=document.getElementById('pl-queue');el.innerHTML='';if(!queueData.length){el.innerHTML='<div style="color:#555;text-align:center;padding:30px">队列为空</div>';return;}queueData.forEach((q,i)=>{const d=document.createElement('div');d.className='qr-row'+(q.status==='playing'?' qrp':'');d.innerHTML=`<div class="qr-num">${q.status==='playing'?'♪':i+1}</div><div class="qr-info"><div class="qr-t">${q.title}</div><div class="qr-m">${q.artist||''} · ${q.nickname}${q.status==='playing'?' <span style="color:var(--ac)">播放中</span>':''}</div></div><div class="qr-acts">${q.status!=='playing'?`<button class="ma ma-top" data-f onclick="topQ(${q.queue_id})">置顶</button>`:''}<button class="ma ma-del" data-f onclick="delQ(${q.queue_id})">✕</button></div>`;el.appendChild(d);});}
 async function topQ(id){await fetch(`/api/queue/${id}/top`,{method:'POST'});}
 async function delQ(id){await fetch(`/api/queue/${id}`,{method:'DELETE'});}
 async function loadCharts(){const el=document.getElementById('pl-charts');el.innerHTML='';const songs=(await fetch('/api/charts').then(r=>r.json())).slice(0,10);if(!songs.length){el.innerHTML='<div style="color:#555;text-align:center;padding:30px">还没有人唱过歌</div>';return;}songs.forEach((s,i)=>{const d=document.createElement('div');d.className='chart-row';const rk=i===0?'🥇':i===1?'🥈':i===2?'🥉':`${i+1}`;d.innerHTML=`<div class="ck ${i<3?'r'+(i+1):''}"> ${rk}</div><div class="chart-info"><div class="ct">${s.title}</div><div class="cm">${s.artist||'未知歌手'}</div></div><span class="cp">${s.play_count}次</span><button class="btn-add" onclick="addSong(${s.id},'${esc(s.title)}')">点歌</button>`;el.appendChild(d);});}

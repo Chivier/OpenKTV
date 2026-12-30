@@ -4,150 +4,21 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>OpenKTV · 曲库管理</title>
-<style>
-:root{--bg:#07071a;--card:#10102a;--accent:#c736f7;--cyan:#36d9f7;--pink:#ff4f9b;--text:#f4f4ff;--sub:#8888aa}
-*{box-sizing:border-box;margin:0;padding:0}
-body{background:var(--bg);color:var(--text);font-family:"PingFang SC","Microsoft YaHei",sans-serif;min-height:100vh}
-header{
-  position:sticky;top:0;z-index:10;padding:16px 24px;
-  background:rgba(7,7,26,.92);backdrop-filter:blur(16px);
-  border-bottom:1px solid rgba(255,255,255,.07);
-  display:flex;align-items:center;gap:14px
-}
-.logo{font-size:20px;font-weight:900;background:linear-gradient(90deg,var(--cyan),var(--accent));
-  -webkit-background-clip:text;background-clip:text;color:transparent}
-.logo span{font-size:13px;color:var(--sub);font-weight:400;margin-left:6px}
-.spacer{flex:1}
-.hbtn{
-  padding:8px 18px;border-radius:10px;font-size:13px;cursor:pointer;border:none;color:#fff;
-  background:rgba(255,255,255,.08);border:1px solid rgba(255,255,255,.12);transition:.2s
-}
-.hbtn:hover{background:rgba(199,54,247,.3);border-color:var(--accent)}
-.hbtn.primary{background:linear-gradient(135deg,var(--accent),var(--cyan));border:none;font-weight:600;color:#07071a}
-
-main{max-width:960px;margin:0 auto;padding:24px}
-
-/* Stats */
-.stats-row{display:flex;gap:14px;margin-bottom:24px}
-.stat{flex:1;background:var(--card);border-radius:14px;padding:18px;text-align:center;border:1px solid rgba(255,255,255,.06)}
-.stat .n{font-size:32px;font-weight:800;color:var(--accent)}
-.stat .l{font-size:12px;color:var(--sub);margin-top:4px}
-
-/* Search & filter */
-.toolbar{display:flex;gap:10px;margin-bottom:16px}
-.search-box{
-  flex:1;display:flex;align-items:center;gap:8px;
-  background:rgba(255,255,255,.06);border-radius:12px;padding:10px 14px;
-  border:1px solid rgba(255,255,255,.08)
-}
-.search-box input{flex:1;background:transparent;border:none;outline:none;color:var(--text);font-size:14px}
-
-/* Table */
-.song-table{width:100%;border-collapse:collapse}
-.song-table th{
-  text-align:left;padding:10px 14px;font-size:12px;color:var(--sub);
-  border-bottom:1px solid rgba(255,255,255,.07);white-space:nowrap
-}
-.song-table td{padding:10px 14px;font-size:14px;border-bottom:1px solid rgba(255,255,255,.04)}
-.song-table tr:hover td{background:rgba(255,255,255,.03)}
-.song-table .title-cell{font-weight:600}
-.song-table .artist-cell{color:var(--sub);font-size:13px}
-.song-table .count-cell{color:var(--cyan);font-size:13px;text-align:right}
-.row-acts{display:flex;gap:6px;justify-content:flex-end}
-.act-btn{
-  padding:4px 12px;border-radius:8px;font-size:12px;border:none;cursor:pointer
-}
-.act-edit{background:rgba(54,217,247,.15);color:var(--cyan)}
-.act-del{background:rgba(255,79,155,.15);color:var(--pink)}
-.act-btn:hover{opacity:.8}
-
-/* Edit modal */
-#modal-overlay{
-  position:fixed;inset:0;z-index:50;background:rgba(0,0,0,.65);
-  display:none;align-items:center;justify-content:center
-}
-#modal-overlay.open{display:flex}
-#modal{
-  background:#12122e;border-radius:18px;padding:28px;width:420px;max-width:90vw;
-  border:1px solid rgba(255,255,255,.1)
-}
-#modal h3{font-size:17px;margin-bottom:20px}
-.form-row{margin-bottom:14px}
-.form-row label{display:block;font-size:12px;color:var(--sub);margin-bottom:6px}
-.form-row input{
-  width:100%;background:rgba(255,255,255,.06);border:1px solid rgba(255,255,255,.1);
-  border-radius:10px;padding:10px 14px;color:var(--text);font-size:14px;outline:none
-}
-.form-row input:focus{border-color:var(--accent)}
-.modal-btns{display:flex;gap:10px;justify-content:flex-end;margin-top:20px}
-
-/* Scan log */
-#scan-log{
-  background:var(--card);border-radius:14px;padding:16px;margin-top:20px;
-  font-size:13px;color:var(--sub);display:none;border:1px solid rgba(255,255,255,.06)
-}
-#scan-log.show{display:block}
-#scan-log pre{color:var(--cyan);margin-top:8px;font-size:12px}
-
-/* Toast */
-#toast{
-  position:fixed;top:20px;left:50%;transform:translateX(-50%) translateY(-70px);
-  background:rgba(20,20,50,.95);border:1px solid rgba(199,54,247,.4);
-  padding:10px 22px;border-radius:12px;font-size:14px;z-index:99;
-  backdrop-filter:blur(12px);transition:transform .28s
-}
-#toast.show{transform:translateX(-50%) translateY(0)}
-
-.empty{text-align:center;color:#444;padding:40px 0;font-size:14px}
-
-/* Login gate */
-#login-overlay{
-  position:fixed;inset:0;z-index:200;background:var(--bg);
-  display:flex;align-items:center;justify-content:center
-}
-#login-overlay.hidden{display:none}
-.auth-box{
-  background:var(--card);border:1px solid rgba(255,255,255,.08);border-radius:18px;
-  padding:36px 32px;width:340px;max-width:88vw;text-align:center
-}
-.auth-box .lg-title{font-size:20px;font-weight:800;margin-bottom:6px}
-.auth-box .lg-sub{color:var(--sub);font-size:13px;margin-bottom:22px}
-.auth-box input{
-  width:100%;background:rgba(255,255,255,.06);border:1px solid rgba(255,255,255,.1);
-  border-radius:10px;padding:12px 14px;color:var(--text);font-size:14px;outline:none;margin-bottom:14px
-}
-.auth-box input:focus{border-color:var(--accent)}
-.auth-box button{
-  width:100%;padding:12px;border-radius:10px;border:none;font-weight:600;cursor:pointer;
-  background:linear-gradient(135deg,var(--accent),var(--cyan));color:#07071a;font-size:14px
-}
-#login-err,#setup-err{color:var(--pink);font-size:12px;margin:-6px 0 12px;min-height:14px}
-.hidden{display:none !important}
-
-/* Change password modal (reuses #modal styling) */
-#pw-modal-overlay{
-  position:fixed;inset:0;z-index:50;background:rgba(0,0,0,.65);
-  display:none;align-items:center;justify-content:center
-}
-#pw-modal-overlay.open{display:flex}
-#pw-modal{
-  background:#12122e;border-radius:18px;padding:28px;width:420px;max-width:90vw;
-  border:1px solid rgba(255,255,255,.1)
-}
-#pw-modal h3{font-size:17px;margin-bottom:20px}
-</style>
+<link rel="stylesheet" href="/m/studio.css">
+<link rel="stylesheet" href="console.css">
 </head>
 <body>
 <div id="login-overlay">
+  <div class="sleeve"><div class="wordmark">OpenKTV</div><span class="disc"></span><b>曲库管理</b></div>
   <div id="login-box" class="auth-box hidden">
-    <div class="lg-title">🔒 曲库管理</div>
-    <div class="lg-sub">请输入管理员密码登录</div>
+    <div class="lg-title">管理员登录</div>
+    <div class="lg-sub">输入密码以管理本机曲库</div>
     <input id="login-password" type="password" placeholder="管理员密码" autocomplete="current-password" onkeydown="if(event.key==='Enter')doLogin()">
     <div id="login-err"></div>
     <button onclick="doLogin()">登录</button>
   </div>
   <div id="setup-box" class="auth-box hidden">
-    <div class="lg-title">👋 欢迎使用曲库管理</div>
+    <div class="lg-title">创建管理员密码</div>
     <div class="lg-sub">首次使用，请先设置一个管理员密码</div>
     <input id="setup-password" type="password" placeholder="设置密码（至少 4 位）" autocomplete="new-password" onkeydown="if(event.key==='Enter')document.getElementById('setup-password2').focus()">
     <input id="setup-password2" type="password" placeholder="再次输入密码" autocomplete="new-password" onkeydown="if(event.key==='Enter')doSetup()">
@@ -157,16 +28,17 @@ main{max-width:960px;margin:0 auto;padding:24px}
 </div>
 
 <header>
-  <div class="logo">OpenKTV <span>曲库管理</span></div>
+  <div class="wordmark">OpenKTV <span>曲库管理</span></div>
   <div class="spacer"></div>
-  <button class="hbtn" onclick="window.open('/tv','_blank')">📺 TV端</button>
-  <button class="hbtn" onclick="window.open('/m','_blank')">📱 手机端</button>
-  <button class="hbtn primary" onclick="doScan()">🔄 扫描曲库</button>
-  <button class="hbtn" onclick="openPwModal()">🔑 修改密码</button>
-  <button class="hbtn" onclick="doLogout()">🚪 退出登录</button>
+  <button class="hbtn" onclick="window.open('/tv','_blank')">电视大屏</button>
+  <button class="hbtn" onclick="window.open('/m','_blank')">手机点歌</button>
+
+  <button class="hbtn" onclick="openPwModal()">修改密码</button>
+  <button class="hbtn" onclick="doLogout()">退出登录</button>
 </header>
 
 <main>
+  <div class="heading"><h1>歌曲库</h1><button class="hbtn primary" onclick="doScan()">扫描曲库</button></div>
   <div class="stats-row">
     <div class="stat"><div class="n" id="s-total">—</div><div class="l">总曲目</div></div>
     <div class="stat"><div class="n" id="s-queue">—</div><div class="l">队列中</div></div>
@@ -175,19 +47,19 @@ main{max-width:960px;margin:0 auto;padding:24px}
 
   <div class="toolbar">
     <div class="search-box">
-      <span>🔍</span>
+      <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M10 3a7 7 0 1 0 .01 0M15 15l6 6"/></svg>
       <input id="search" placeholder="搜索歌名 / 歌手…" oninput="doSearch(this.value)">
     </div>
   </div>
 
-  <table class="song-table">
+  <div class="records"><table class="song-table">
     <thead>
       <tr>
         <th>#</th><th>歌名</th><th>歌手</th><th style="text-align:right">播放</th><th style="text-align:right">操作</th>
       </tr>
     </thead>
     <tbody id="song-tbody"></tbody>
-  </table>
+  </table></div>
   <div class="empty" id="empty-tip" style="display:none">暂无歌曲，请先扫描曲库</div>
 
   <div id="scan-log">
@@ -199,7 +71,7 @@ main{max-width:960px;margin:0 auto;padding:24px}
 <!-- Edit modal -->
 <div id="modal-overlay" onclick="closeModal()">
   <div id="modal" onclick="event.stopPropagation()">
-    <h3>✏️ 编辑歌曲信息</h3>
+    <h3>编辑歌曲信息</h3>
     <div class="form-row"><label>歌名</label><input id="edit-title" placeholder="歌名"></div>
     <div class="form-row"><label>歌手</label><input id="edit-artist" placeholder="歌手"></div>
     <input type="hidden" id="edit-id">
@@ -213,7 +85,7 @@ main{max-width:960px;margin:0 auto;padding:24px}
 <!-- Change password modal -->
 <div id="pw-modal-overlay" onclick="closePwModal()">
   <div id="pw-modal" onclick="event.stopPropagation()">
-    <h3>🔑 修改管理员密码</h3>
+    <h3>修改管理员密码</h3>
     <div class="form-row"><label>当前密码</label><input id="pw-old" type="password" autocomplete="current-password"></div>
     <div class="form-row"><label>新密码</label><input id="pw-new" type="password" autocomplete="new-password" placeholder="至少 4 位"></div>
     <div class="form-row"><label>确认新密码</label><input id="pw-new2" type="password" autocomplete="new-password"></div>

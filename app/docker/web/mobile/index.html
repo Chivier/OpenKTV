@@ -2,248 +2,26 @@
 <html lang="zh-CN">
 <head>
 <meta charset="UTF-8">
-<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
 <title>OpenKTV · 点歌 & 遥控</title>
-<style>
-:root{
-  --bg:#08081c;--card:rgba(255,255,255,0.06);
-  --accent:#c736f7;--accent2:#36d9f7;--pink:#ff4f9b;--orange:#ff8c42;
-  --text:#f4f4ff;--sub:#8888aa;
-}
-*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
-body{margin:0;min-height:100vh;
-  background:radial-gradient(circle at 15% 0%,rgba(199,54,247,.18),transparent 45%),
-             radial-gradient(circle at 85% 30%,rgba(54,169,247,.15),transparent 45%),var(--bg);
-  color:var(--text);font-family:"PingFang SC","Microsoft YaHei",sans-serif;
-  padding-bottom:80px}
-
-/* ===== HEADER ===== */
-header{
-  position:sticky;top:0;z-index:10;
-  background:rgba(8,8,28,.9);backdrop-filter:blur(16px);
-  border-bottom:1px solid rgba(255,255,255,.07);padding:14px 16px 0}
-.brand{font-size:20px;font-weight:900;letter-spacing:1px;
-  background:linear-gradient(90deg,var(--accent2),var(--accent));
-  -webkit-background-clip:text;background-clip:text;color:transparent}
-/* Tab bar */
-.tabs{display:flex;margin-top:12px;gap:2px}
-.tab{
-  flex:1;text-align:center;padding:10px 0;font-size:12px;white-space:nowrap;
-  color:var(--sub);border-bottom:2px solid transparent;transition:.2s
-}
-.tab.active{color:#fff;border-bottom-color:var(--accent)}
-
-/* ===== SEARCH TAB ===== */
-#tab-search .search-box{
-  margin:14px 16px 0;display:flex;align-items:center;gap:8px;
-  background:rgba(255,255,255,.07);border-radius:14px;padding:11px 14px;
-  border:1px solid rgba(255,255,255,.08)}
-#tab-search .search-box input{flex:1;background:transparent;border:none;outline:none;color:var(--text);font-size:15px}
-#tab-search .nickname-row{margin:10px 16px 0}
-#tab-search .nickname-row input{
-  width:100%;background:rgba(255,255,255,.04);border:1px solid rgba(255,255,255,.08);
-  border-radius:12px;padding:9px 14px;color:var(--text);font-size:13px;outline:none}
-#song-list{padding:12px 16px;display:flex;flex-direction:column;gap:10px}
-.song-card{
-  display:flex;align-items:center;background:var(--card);
-  border:1px solid rgba(255,255,255,.06);padding:13px 14px;border-radius:16px;gap:12px}
-.song-card .info{flex:1}
-.song-card .title{font-size:15px;font-weight:600}
-.song-card .artist{font-size:12px;color:var(--sub);margin-top:3px}
-.btn-add{
-  width:38px;height:38px;border-radius:50%;border:none;
-  background:linear-gradient(135deg,var(--accent),var(--accent2));
-  color:#fff;font-size:18px;display:flex;align-items:center;justify-content:center;flex-shrink:0}
-.btn-fav{
-  width:34px;height:34px;border-radius:50%;border:1px solid rgba(255,255,255,.15);
-  background:rgba(255,255,255,.06);font-size:16px;display:flex;align-items:center;
-  justify-content:center;flex-shrink:0;color:var(--sub)}
-.btn-fav.faved{background:rgba(255,79,155,.25);border-color:var(--pink);color:var(--pink)}
-#empty{text-align:center;color:#555;padding:40px 0;font-size:14px}
-
-/* ===== QUEUE TAB ===== */
-#tab-queue{padding:14px 16px}
-.q-row{
-  display:flex;align-items:center;padding:13px 14px;border-radius:14px;
-  background:var(--card);margin-bottom:10px;gap:10px;border:1px solid rgba(255,255,255,.05)}
-.q-row.playing{border-color:var(--accent);background:rgba(199,54,247,.12)}
-.q-num{font-size:12px;color:var(--sub);width:22px;text-align:center}
-.q-info{flex:1}
-.q-title{font-size:14px;font-weight:600}
-.q-meta{font-size:11px;color:var(--sub);margin-top:3px}
-.q-acts{display:flex;gap:6px}
-.q-act{
-  padding:5px 10px;border-radius:8px;font-size:11px;border:none;
-  background:rgba(255,255,255,.08);color:#fff}
-.q-act.top{background:rgba(124,44,247,.5)}
-.q-act.del{background:rgba(255,79,155,.2);color:var(--pink)}
-
-/* ===== REMOTE TAB ===== */
-#tab-remote{padding:20px 16px;display:flex;flex-direction:column;gap:16px}
-
-/* Now playing bar */
-#now-bar{
-  background:rgba(199,54,247,.12);border:1px solid rgba(199,54,247,.3);
-  border-radius:16px;padding:14px 16px;display:flex;align-items:center;gap:12px}
-#now-bar .nb-info{flex:1}
-#now-bar .nb-title{font-size:14px;font-weight:700}
-#now-bar .nb-meta{font-size:11px;color:var(--sub);margin-top:2px}
-#now-bar .nb-status{font-size:11px;color:var(--accent)}
-
-/* Playback control row */
-.ctrl-section{background:rgba(255,255,255,.04);border-radius:18px;padding:16px}
-.ctrl-title{font-size:12px;color:var(--sub);letter-spacing:1px;margin-bottom:14px}
-.ctrl-row{display:flex;gap:10px;justify-content:center;flex-wrap:wrap}
-.ctrl-btn{
-  flex:1;min-width:70px;max-width:90px;
-  display:flex;flex-direction:column;align-items:center;gap:5px;
-  padding:12px 8px;border-radius:14px;cursor:pointer;
-  background:rgba(255,255,255,.07);border:1px solid rgba(255,255,255,.1);
-  transition:.15s;user-select:none}
-.ctrl-btn:active{transform:scale(.93);background:rgba(199,54,247,.25);border-color:var(--accent)}
-.ctrl-btn .ci{font-size:22px}
-.ctrl-btn .cl{font-size:11px;color:var(--sub)}
-.ctrl-btn.red .cl{color:var(--pink)}
-.ctrl-btn.red:active{background:rgba(255,79,155,.25);border-color:var(--pink)}
-.ctrl-btn.cyan .cl{color:var(--accent2)}
-.ctrl-btn.cyan:active{background:rgba(54,217,247,.2);border-color:var(--accent2)}
-.ctrl-btn.purple{background:rgba(199,54,247,.15);border-color:rgba(199,54,247,.35)}
-.ctrl-btn.purple .cl{color:var(--accent)}
-
-/* D-pad */
-.dpad{
-  display:grid;grid-template-columns:1fr 1fr 1fr;
-  grid-template-rows:1fr 1fr 1fr;gap:8px;max-width:220px;margin:0 auto}
-.dpad-btn{
-  display:flex;align-items:center;justify-content:center;
-  height:64px;border-radius:14px;font-size:22px;
-  background:rgba(255,255,255,.07);border:1px solid rgba(255,255,255,.1);
-  cursor:pointer;transition:.15s}
-.dpad-btn:active{transform:scale(.9);background:rgba(54,217,247,.2);border-color:var(--accent2)}
-.dpad-ok{
-  background:linear-gradient(135deg,var(--accent),var(--accent2));
-  font-size:15px;font-weight:700;border:none}
-.dpad-empty{background:transparent;border:none;pointer-events:none}
-
-/* ===== FAB queue ===== */
-#queue-fab{
-  position:fixed;right:16px;bottom:16px;z-index:20;
-  background:linear-gradient(135deg,var(--accent),var(--accent2));
-  color:#000;font-weight:700;padding:13px 18px;border-radius:999px;
-  font-size:13px;display:flex;align-items:center;gap:8px;
-  box-shadow:0 8px 24px rgba(199,54,247,.4)
-}
-.fab-badge{background:rgba(0,0,0,.3);border-radius:999px;padding:1px 7px;font-size:12px}
-
-/* ===== ONLINE TAB ===== */
-#tab-online .search-box{
-  margin:14px 16px 0;display:flex;align-items:center;gap:8px;
-  background:rgba(255,255,255,.07);border-radius:14px;padding:11px 14px;
-  border:1px solid rgba(255,255,255,.08)}
-#tab-online .search-box input{flex:1;background:transparent;border:none;outline:none;color:var(--text);font-size:15px}
-.online-bar{display:flex;gap:10px;margin:10px 16px 0;align-items:center}
-.seg{display:flex;background:rgba(255,255,255,.06);border-radius:10px;padding:3px;gap:2px}
-.seg button{border:none;background:transparent;color:var(--sub);font-size:12px;padding:6px 14px;border-radius:8px}
-.seg button.on{background:rgba(199,54,247,.35);color:#fff}
-.quality-sel{
-  background:rgba(255,255,255,.06);color:var(--text);border:1px solid rgba(255,255,255,.1);
-  border-radius:10px;padding:7px 10px;font-size:12px;outline:none}
-.o-card{
-  display:flex;gap:10px;background:var(--card);border:1px solid rgba(255,255,255,.06);
-  padding:10px;border-radius:14px;margin:0 16px 10px;align-items:center}
-.o-card img{width:84px;height:53px;object-fit:cover;border-radius:8px;background:#222;flex-shrink:0}
-.o-card .info{flex:1;min-width:0}
-.o-card .title{font-size:13px;font-weight:600;overflow:hidden;text-overflow:ellipsis;
-  display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical}
-.o-card .meta{font-size:11px;color:var(--sub);margin-top:4px;display:flex;gap:6px;align-items:center;flex-wrap:wrap}
-.o-src{font-size:10px;padding:1px 6px;border-radius:6px;background:rgba(54,217,247,.15);color:var(--accent2);flex-shrink:0}
-.btn-dl{
-  border:none;border-radius:10px;padding:8px 12px;font-size:12px;flex-shrink:0;
-  background:linear-gradient(135deg,var(--accent),var(--accent2));color:#fff}
-.btn-dl:disabled{opacity:.45}
-.task-row{
-  display:flex;align-items:center;gap:10px;background:var(--card);
-  border:1px solid rgba(255,255,255,.05);border-radius:12px;padding:11px 12px;margin:0 16px 10px}
-.task-row .info{flex:1;min-width:0}
-.task-row .t-title{font-size:13px;font-weight:600}
-.task-row .t-sub{font-size:11px;color:var(--sub);margin-top:3px}
-.task-row .t-sub.err{color:var(--pink)}
-.bar{height:4px;border-radius:4px;background:rgba(255,255,255,.08);margin-top:6px;overflow:hidden}
-.bar i{display:block;height:100%;background:linear-gradient(90deg,var(--accent),var(--accent2));transition:.3s}
-.online-h{font-size:12px;color:var(--sub);letter-spacing:1px;margin:16px 16px 10px}
-
-/* ===== AI ASSISTANT TAB ===== */
-#tab-ai{padding:14px 16px;display:flex;flex-direction:column;gap:12px}
-.ai-reco{background:var(--card);border:1px solid rgba(255,255,255,.06);border-radius:14px;padding:12px}
-.ai-reco .h{font-size:12px;color:var(--sub);margin-bottom:8px}
-.ai-reco .row{display:flex;gap:8px;overflow-x:auto;padding-bottom:4px}
-.reco-pill{
-  flex-shrink:0;background:rgba(255,255,255,.06);border:1px solid rgba(255,255,255,.1);
-  border-radius:12px;padding:8px 10px;display:flex;align-items:center;gap:8px;max-width:75%}
-.reco-pill .info{min-width:0}
-.reco-pill .t{font-size:12px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.reco-pill .a{font-size:10px;color:var(--sub);white-space:nowrap}
-.reco-pill button{
-  border:none;border-radius:8px;padding:6px 8px;font-size:12px;flex-shrink:0;
-  background:linear-gradient(135deg,var(--accent),var(--accent2));color:#fff}
-#ai-chat{display:flex;flex-direction:column;gap:10px;min-height:120px}
-.ai-msg{max-width:85%;padding:10px 13px;border-radius:14px;font-size:13px;line-height:1.5}
-.ai-msg.bot{background:rgba(255,255,255,.07);border:1px solid rgba(255,255,255,.08);border-top-left-radius:4px}
-.ai-msg.user{background:rgba(199,54,247,.25);border:1px solid rgba(199,54,247,.3);align-self:flex-end;border-top-right-radius:4px}
-.ai-songs{display:flex;flex-direction:column;gap:6px;margin-top:8px}
-.ai-song{display:flex;align-items:center;justify-content:space-between;gap:8px;
-  background:rgba(255,255,255,.05);border-radius:10px;padding:7px 10px;font-size:12px}
-.ai-song .st{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.ai-song .ok{color:var(--accent2);flex-shrink:0}
-.ai-song.missing{opacity:.6}
-.ai-song.missing .go{color:var(--orange);flex-shrink:0;cursor:pointer}
-.ai-chips{display:flex;gap:8px;flex-wrap:wrap}
-.chip{border:1px solid rgba(255,255,255,.14);background:rgba(255,255,255,.05);color:var(--sub);
-  border-radius:999px;padding:7px 13px;font-size:12px}
-.chip:active{background:rgba(199,54,247,.25);color:#fff}
-.ai-input-row{display:flex;gap:8px;position:sticky;bottom:70px}
-.ai-input-row input{
-  flex:1;background:rgba(255,255,255,.07);border:1px solid rgba(255,255,255,.1);
-  border-radius:14px;padding:12px 14px;color:var(--text);font-size:14px;outline:none}
-.ai-input-row button{
-  border:none;border-radius:14px;padding:0 18px;font-size:15px;
-  background:linear-gradient(135deg,var(--accent),var(--accent2));color:#fff}
-.ai-input-row button:disabled{opacity:.5}
-.typing{color:var(--sub);font-size:12px;padding:4px 2px}
-
-/* ===== TOAST ===== */
-#toast{
-  position:fixed;left:50%;top:16px;transform:translateX(-50%) translateY(-70px);
-  background:#fff;color:#111;padding:9px 18px;border-radius:12px;
-  font-size:13px;z-index:50;transition:.25s;box-shadow:0 10px 30px rgba(0,0,0,.25)
-}
-#toast.show{transform:translateX(-50%) translateY(0)}
-</style>
+<link rel="stylesheet" href="/m/studio.css">
+<link rel="stylesheet" href="phone.css">
 </head>
 <body>
-<header>
-  <div class="brand">OpenKTV</div>
-  <div class="tabs">
-    <div class="tab active" onclick="switchTab('search',this)">🎵 点歌</div>
-    <div class="tab" onclick="switchTab('queue',this)">📋 队列</div>
-    <div class="tab" onclick="switchTab('remote',this)">🎮 遥控</div>
-    <div class="tab" onclick="switchTab('online',this)">🌐 在线</div>
-    <div class="tab" onclick="switchTab('ai',this)">🤖 助手</div>
-    <div class="tab" onclick="switchTab('tasks',this)">📥 任务</div>
-  </div>
-</header>
-
-<!-- ====== SEARCH TAB ====== -->
+<header><div class="brand">OpenKTV</div><input id="nickname-input" aria-label="点歌昵称" placeholder="设置昵称"></header>
+<nav class="tabs" aria-label="功能导航">
+    <button class="tab active" onclick="switchTab('search',this)"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M9 18V5l12-2v13M9 5v4l12-2M9 18a3 3 0 1 1-3-3h3M21 16a3 3 0 1 1-3-3h3"/></svg>点歌</button>
+    <button class="tab" onclick="switchTab('queue',this)"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M3 5h18M3 12h10M3 19h10M17 11l5 4-5 4z"/></svg>队列<span class="fab-badge" id="fab-badge">0</span></button>
+    <button class="tab" onclick="switchTab('remote',this)"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M8 2h8q3 0 3 3v14q0 3-3 3H8q-3 0-3-3V5q0-3 3-3M12 6a3 3 0 1 0 .01 0M10 16h4"/></svg>遥控</button>
+    <button class="tab" onclick="switchTab('online',this)"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M12 2a10 10 0 1 0 .01 0M2 12h20M12 2q-8 10 0 20 8-10 0-20"/></svg>在线</button>
+    <button class="tab" onclick="switchTab('ai',this)"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M10 4Q9 13 2 14q7 1 8 8 1-7 8-8-7-1-8-10M19 2v6M16 5h6"/></svg>助手</button>
+    <button class="tab" onclick="switchTab('tasks',this)"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M12 3v12m-5-5 5 5 5-5M3 15v5h18v-5"/></svg>任务</button>
+</nav>
 <div id="tab-search">
-  <div class="search-box">
-    <span>🔍</span>
-    <input id="search-input" placeholder="搜索歌名 / 歌手">
-  </div>
-  <div class="nickname-row">
-    <input id="nickname-input" placeholder="点歌昵称（可选）">
-  </div>
+  <div class="section"><h1>点歌台</h1><button onclick="switchTabByName('online')">在线搜歌 ↗</button></div>
+  <div class="search-box"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M10 3a7 7 0 1 0 .01 0M15 15l6 6"/></svg><input id="search-input" type="search" placeholder="搜曲库里的歌名、歌手"></div>
   <div id="song-list"></div>
-  <div id="empty" style="display:none">没有找到相关歌曲</div>
+  <div id="empty" style="display:none"><span class="disc"></span><strong id="empty-title">曲库还是空的</strong><span id="empty-sub">在线搜索，添加第一首歌</span><button class="primary" onclick="searchElsewhere()">去在线搜歌 →</button></div>
 </div>
 
 <!-- ====== QUEUE TAB ====== -->
@@ -251,10 +29,11 @@ header{
 
 <!-- ====== REMOTE TAB ====== -->
 <div id="tab-remote" style="display:none">
+  <h1>遥控器</h1>
 
   <!-- Now playing -->
   <div id="now-bar">
-    <span style="font-size:26px">🎤</span>
+    <span class="disc"></span>
     <div class="nb-info">
       <div class="nb-title" id="nb-title">暂无播放</div>
       <div class="nb-meta" id="nb-meta">—</div>
@@ -264,16 +43,16 @@ header{
 
   <!-- Playback controls -->
   <div class="ctrl-section">
-    <div class="ctrl-title">▶ 播放控制</div>
+    <div class="ctrl-title">播放控制</div>
     <div class="ctrl-row">
       <div class="ctrl-btn purple" onclick="sendCtrl('play_pause')">
         <span class="ci" id="r-play-icon">⏸</span><span class="cl" id="r-play-label">暂停</span>
       </div>
       <div class="ctrl-btn cyan" onclick="sendCtrl('voice')">
-        <span class="ci">🎤</span><span class="cl" id="r-voice-label">原/伴唱</span>
+        <span class="ci"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M9 5a3 3 0 0 1 6 0v6a3 3 0 0 1-6 0zM5 10v1a7 7 0 0 0 14 0v-1M12 18v4M9 22h6"/></svg></span><span class="cl" id="r-voice-label">原/伴唱</span>
       </div>
       <div class="ctrl-btn" onclick="sendCtrl('repeat')">
-        <span class="ci">🔄</span><span class="cl">重唱</span>
+        <span class="ci">↺</span><span class="cl">重唱</span>
       </div>
       <div class="ctrl-btn red" onclick="sendCtrl('next')">
         <span class="ci">⏭</span><span class="cl">切歌</span>
@@ -283,10 +62,10 @@ header{
 
   <!-- View controls -->
   <div class="ctrl-section">
-    <div class="ctrl-title">📺 TV界面</div>
+    <div class="ctrl-title">大屏控制</div>
     <div class="ctrl-row">
       <div class="ctrl-btn" onclick="sendCtrl('home')">
-        <span class="ci">🏠</span><span class="cl">主页</span>
+        <span class="ci">⌂</span><span class="cl">主页</span>
       </div>
       <div class="ctrl-btn cyan" onclick="sendCtrl('fullscreen')">
         <span class="ci">⛶</span><span class="cl">全屏</span>
@@ -299,7 +78,7 @@ header{
 
   <!-- D-pad -->
   <div class="ctrl-section">
-    <div class="ctrl-title">🕹 方向导航</div>
+    <div class="ctrl-title">方向键</div>
     <div class="dpad">
       <div class="dpad-btn dpad-empty"></div>
       <div class="dpad-btn" onclick="sendCtrl('focus_up')">▲</div>
@@ -317,8 +96,9 @@ header{
 
 <!-- ====== ONLINE TAB ====== -->
 <div id="tab-online" style="display:none">
+  <h1>在线搜歌</h1>
   <div class="search-box">
-    <span>🔍</span>
+    <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M10 3a7 7 0 1 0 .01 0M15 15l6 6"/></svg>
     <input id="online-input" placeholder="搜 B站 / YouTube 上的 MV">
   </div>
   <div class="online-bar">
@@ -337,8 +117,9 @@ header{
 
 <!-- ====== AI ASSISTANT TAB ====== -->
 <div id="tab-ai" style="display:none">
+  <h1>点歌助手</h1>
   <div class="ai-reco">
-    <div class="h">✨ 为你推荐</div>
+    <div class="h">为你推荐</div>
     <div class="row" id="ai-reco-row"><span class="typing">加载中…</span></div>
   </div>
   <div id="ai-chat">
@@ -352,19 +133,18 @@ header{
   </div>
   <div class="ai-input-row">
     <input id="ai-input" placeholder="想唱什么,说一句…">
-    <button id="ai-send" onclick="aiSend()">🎵</button>
+    <button id="ai-send" onclick="aiSend()">发送</button>
   </div>
 </div>
 
 <!-- ====== TASKS TAB ====== -->
 <div id="tab-tasks" style="display:none">
-  <div class="online-h" style="margin:14px 16px 10px">⬇ 下载 / AI 分离任务</div>
+  <h1>处理任务</h1>
+  <div class="online-h" >下载与伴奏分离</div>
   <div id="online-tasks"></div>
 </div>
 
-<div id="queue-fab" onclick="switchTabByName('queue')">
-  🎵 当前队列 <span class="fab-badge" id="fab-badge">0</span>
-</div>
+
 <div id="toast"></div>
 
 <script>
@@ -383,6 +163,7 @@ function switchTab(name, el){
   document.getElementById('tab-online').style.display = name==='online' ? 'block' : 'none';
   document.getElementById('tab-ai').style.display = name==='ai' ? 'block' : 'none';
   document.getElementById('tab-tasks').style.display = name==='tasks' ? 'block' : 'none';
+  window.scrollTo(0,0);
   if(name==='queue') renderQueue();
   if(name==='ai' && !aiRecoLoaded) loadReco();
   if(name==='tasks') pollTasks();
@@ -428,8 +209,8 @@ function onQueue(){
 
 function renderQueue(){
   const el=document.getElementById('tab-queue');
-  el.innerHTML='';
-  if(!queueData.length){el.innerHTML='<div style="color:#555;text-align:center;padding:40px">队列空空如也</div>';return;}
+  el.innerHTML='<h1>点歌队列</h1>';
+  if(!queueData.length){el.innerHTML+=`<div class="blank"><span class="disc"></span><strong>还没有人点歌</strong>点一首歌，大家一起唱<button class="primary" onclick="switchTabByName('search')">去点歌</button></div>`;return;}
   queueData.forEach((q,i)=>{
     const row=document.createElement('div');
     row.className='q-row'+(q.status==='playing'?' playing':'');
@@ -457,7 +238,16 @@ async function loadSongs(q=''){
   const res=await fetch(`/api/songs${q?`?q=${encodeURIComponent(q)}`:''}`);
   renderSongs(await res.json());
 }
+function searchElsewhere(){
+  switchTabByName('online');
+  onlineInput.value=searchInput.value.trim();
+  if(onlineInput.value) onlineSearch();
+  else onlineInput.focus();
+}
 function renderSongs(list){
+  const searching=searchInput.value.trim();
+  document.getElementById('empty-title').textContent=searching?'曲库里没找到':'曲库还是空的';
+  document.getElementById('empty-sub').textContent=searching?'换个关键词，或到线上继续搜索':'在线搜索，添加第一首歌';
   const el=document.getElementById('song-list');
   document.getElementById('empty').style.display=list.length?'none':'block';
   el.innerHTML='';
@@ -467,7 +257,7 @@ function renderSongs(list){
     const favKey='fav_'+s.id;
     const isFaved=localStorage.getItem(favKey)==='1';
     c.innerHTML=`
-      <div class="info"><div class="title">${s.title}</div><div class="artist">${s.artist||''}${s.audio_tracks===1?' <span style="color:#666">· 单音轨</span>':''}</div></div>
+      <div class="info"><div class="title">${s.title}</div><div class="artist">${s.artist||''}${s.audio_tracks===1?' <span style="color:var(--sub)">· 单音轨</span>':''}</div></div>
       <div style="display:flex;gap:6px;align-items:center">
         ${s.audio_tracks===1?'<button class="btn-fav sep-btn" title="AI生成伴奏(需几分钟)">🎛</button>':''}
         <button class="btn-fav fav-btn${isFaved?' faved':''}">❤</button>
@@ -620,7 +410,7 @@ async function onlineSearch(){
   const q=onlineInput.value.trim();
   if(!q){document.getElementById('online-list').innerHTML='';return;}
   const el=document.getElementById('online-list');
-  el.innerHTML='<div style="color:#555;text-align:center;padding:26px;font-size:13px">搜索中…</div>';
+  el.innerHTML='<div style="color:var(--sub);text-align:center;padding:26px;font-size:13px">搜索中…</div>';
   const source = onlineSource==='youtube' ? 'youtube' : 'bilibili';
   try{
     const res=await fetch(`/api/online/search?q=${encodeURIComponent(q)}&source=${source}`);
@@ -633,7 +423,7 @@ async function onlineSearch(){
 }
 function renderOnline(list, source){
   const el=document.getElementById('online-list');
-  if(!list.length){el.innerHTML='<div style="color:#555;text-align:center;padding:26px;font-size:13px">没有结果,换个关键词或切到另一个源</div>';return;}
+  if(!list.length){el.innerHTML='<div style="color:var(--sub);text-align:center;padding:26px;font-size:13px">没有结果,换个关键词或切到另一个源</div>';return;}
   el.innerHTML='';
   // KTV版置顶:自带专业字幕(常带双音轨伴唱),比AI烧录更准
   list=[...list].sort((a,b)=>(b.ktv?1:0)-(a.ktv?1:0));
@@ -706,12 +496,12 @@ function pollTasks(){
       const tasks=await res.json();
       renderTasks(tasks);
       updateTaskButtons(tasks);
-      const active=tasks.some(t=>['queued','downloading','moving'].includes(t.status));
+      const active=tasks.some(t=>!['done','failed'].includes(t.status));
       const finishedNow=tasks.find(t=>t.status==='done'&&t.result&&!lastDoneTitles[t.id]);
       if(finishedNow){
         lastDoneTitles[finishedNow.id]=true;
         showToast(`《${finishedNow.artist||''} ${finishedNow.title}》已入库 🎶`);
-        fetch('/api/scan',{method:'POST'});
+        await fetch('/api/scan',{method:'POST'});
         loadSongs(finishedNow.title);
       }
       if(!active){clearInterval(tasksTimer);tasksTimer=null;}
@@ -722,7 +512,7 @@ function renderTasks(tasks){
   const wrap=document.getElementById('online-tasks');
   wrap.innerHTML='';
   if(!tasks.length){
-    wrap.innerHTML='<div style="color:#555;text-align:center;padding:40px 0;font-size:13px">暂无任务,去「在线」Tab 搜歌下载吧</div>';
+    wrap.innerHTML='<div style="color:var(--sub);text-align:center;padding:40px 0;font-size:13px">暂无任务,去「在线」Tab 搜歌下载吧</div>';
     return;
   }
   const stMap={queued:'排队中',downloading:'下载中',moving:'入库中',extracting:'提取音频',separating:'AI分离中',merging:'合成双音轨',lyrics:'内嵌歌词中',wrapping:'生成画面',done:'已完成',failed:'失败'};

@@ -1,0 +1,270 @@
+header,
+.heading,
+.toolbar,
+.search-box,
+.modal-btns,
+.stats-row,
+.row-acts,
+.stat {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+header {
+  padding: 18px 4%;
+  border-bottom: 1px solid var(--line);
+  flex-wrap: wrap;
+}
+.wordmark span {
+  font-size: 14px;
+  font-weight: 500;
+  color: var(--sub);
+  letter-spacing: 0;
+}
+.spacer {
+  flex: 1;
+}
+main {
+  margin: auto;
+  max-width: 1240px;
+  padding: 32px 4%;
+}
+.heading {
+  justify-content: space-between;
+}
+h1 {
+  font-size: 32px;
+  margin: 0;
+}
+.hbtn,
+.act-btn {
+  padding: 10px 14px;
+  border-radius: 10px;
+  font-size: 14px;
+}
+.hbtn:not(.primary),
+.act-btn {
+  background: var(--card);
+}
+.hbtn:not(.primary):hover,
+.act-btn:hover {
+  background: #36373a;
+}
+.stats-row {
+  margin: 26px 0;
+  gap: 0;
+  background: var(--card);
+  border-radius: 16px;
+  padding: 20px 0;
+}
+.stat {
+  flex: 1;
+  padding: 0 5%;
+  flex-direction: column-reverse;
+  align-items: start;
+  gap: 4px;
+}
+.stat + .stat {
+  border-left: 1px solid var(--line);
+}
+.stat .n {
+  font-size: 32px;
+  font-weight: 750;
+  font-variant-numeric: tabular-nums;
+}
+.stat .l,
+.lg-sub,
+.form-row label,
+th,
+.empty,
+.artist-cell {
+  color: var(--sub);
+}
+.search-box {
+  max-width: 420px;
+  width: 100%;
+  background: var(--card);
+  padding: 0 14px;
+  border-radius: 10px;
+}
+.search-box svg {
+  width: 20px;
+  stroke: var(--sub);
+  fill: none;
+  stroke-width: 2;
+}
+.search-box input {
+  flex: 1;
+  height: 46px;
+}
+.records {
+  overflow-x: auto;
+  margin-top: 20px;
+}
+table {
+  width: 100%;
+  text-align: left;
+  border-collapse: collapse;
+  min-width: 540px;
+}
+td,
+th {
+  padding: 13px;
+  border-bottom: 1px solid var(--line);
+}
+th {
+  font-size: 13px;
+}
+.title-cell {
+  font-weight: 650;
+}
+.row-acts,
+.modal-btns {
+  justify-content: flex-end;
+}
+.act-del,
+#login-err,
+#setup-err {
+  color: var(--pink);
+}
+.empty {
+  text-align: center;
+  padding: 70px 10px;
+}
+#login-overlay,
+#modal-overlay,
+#pw-modal-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 20;
+  display: none;
+  background: #080808db;
+  align-items: center;
+  justify-content: center;
+  overflow: auto;
+  padding: 18px;
+}
+#login-overlay {
+  display: flex;
+  background: var(--bg);
+}
+#modal-overlay.open,
+#pw-modal-overlay.open {
+  display: flex;
+}
+.hidden,
+#login-overlay.hidden,
+#scan-log {
+  display: none;
+}
+#scan-log.show {
+  display: block;
+}
+.sleeve,
+.auth-box {
+  width: min(420px, 48%);
+  min-height: 450px;
+  padding: 42px;
+}
+.sleeve {
+  position: relative;
+  overflow: hidden;
+  border-radius: 24px 0 0 24px;
+  background: #ff6738;
+  color: #151515;
+}
+.sleeve .wordmark {
+  color: #151515;
+}
+.sleeve .wordmark:before {
+  display: none;
+}
+.sleeve .disc {
+  width: 100%;
+  position: absolute;
+  left: 21%;
+  top: 21%;
+}
+.sleeve b {
+  position: absolute;
+  bottom: 36px;
+  left: 36px;
+  font-size: 32px;
+  color: white;
+  text-shadow: 0 1px 5px #0006;
+}
+.auth-box,
+#modal,
+#pw-modal {
+  background: var(--card);
+  border-radius: 0 24px 24px 0;
+}
+.auth-box {
+  align-content: center;
+}
+.lg-title,
+h3 {
+  font-size: 25px;
+  font-weight: 750;
+}
+.lg-sub {
+  margin: 8px 0 20px;
+}
+.auth-box input,
+.form-row input {
+  width: 100%;
+  padding: 14px;
+  border: 1px solid #47484a;
+  background: var(--bg);
+  border-radius: 10px;
+  margin: 8px 0;
+}
+.auth-box button {
+  margin-top: 15px;
+  width: 100%;
+}
+#modal,
+#pw-modal {
+  width: min(440px, 100%);
+  border-radius: 18px;
+  padding: 26px;
+}
+h3 {
+  margin: 0 0 20px;
+}
+.modal-btns {
+  margin-top: 20px;
+}
+@media (max-width: 740px) {
+  header {
+    gap: 6px;
+  }
+  .wordmark {
+    width: 100%;
+    margin-bottom: 12px;
+  }
+  .spacer,
+  .sleeve {
+    display: none;
+  }
+  .auth-box {
+    border-radius: 20px;
+    min-height: auto;
+    width: 100%;
+    padding: 28px;
+  }
+  .auth-box:before {
+    content: "OpenKTV";
+    color: var(--accent);
+    font-weight: 800;
+    display: block;
+    margin-bottom: 28px;
+  }
+  .hbtn {
+    padding: 9px;
+    font-size: 13px;
+  }
+  .stat {
+    padding: 0 4%;
+  }
+}
