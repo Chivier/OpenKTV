@@ -501,6 +501,7 @@ function updateTaskButtons(tasks){
     if(!ref||!ref.btn.isConnected) return;
     const b=ref.btn;
     if(t.status==='queued'){b.textContent='排队中';}
+    else if(t.status==='preparing'){b.textContent='准备中';}
     else if(t.status==='downloading'){b.textContent=(t.progress||0)+'%';}
     else if(t.status==='moving'){b.textContent='入库中';}
     else if(t.status==='extracting'){b.textContent='提取音频';}
@@ -537,6 +538,11 @@ function pollTasks(){
     }catch(e){/* 工具服务暂不可达,下轮再试 */}
   },2000);
 }
+function taskDuration(seconds){
+  if(!Number.isFinite(seconds)) return '未知';
+  const n=Math.floor(seconds);
+  return n<60 ? `${n}秒` : `${Math.floor(n/60)}分${n%60}秒`;
+}
 function renderTasks(tasks){
   const wrap=document.getElementById('online-tasks');
   wrap.innerHTML='';
@@ -544,19 +550,31 @@ function renderTasks(tasks){
     wrap.innerHTML='<div style="color:var(--sub);text-align:center;padding:40px 0;font-size:13px">暂无任务,去「在线」Tab 搜歌下载吧</div>';
     return;
   }
-  const stMap={queued:'排队中',downloading:'下载中',moving:'入库中',extracting:'提取音频',separating:'AI分离中',merging:'合成双音轨',lyrics:'内嵌歌词中',wrapping:'生成画面',done:'已完成',failed:'失败'};
-  tasks.slice(0,10).forEach(t=>{
+  const stMap={queued:'排队中',preparing:'准备中',downloading:'下载中',moving:'入库中',extracting:'提取音频',separating:'AI分离中',merging:'合成双音轨',lyrics:'内嵌歌词中',wrapping:'生成画面',done:'已完成',failed:'失败'};
+  const terminal=t=>['done','failed'].includes(t.status);
+  const active=tasks.filter(t=>!terminal(t)).reverse();
+  const recent=tasks.filter(terminal).slice(0,10);
+  [...active,...recent].forEach(t=>{
     const row=document.createElement('div');
     row.className='task-row';
-    const pct=t.status==='done'?100:Math.max(2,t.progress||0);
+    const failed=t.status==='failed', queued=t.status==='queued';
+    const pct=t.status==='done'?100:Math.min(100,Math.max(0,Number(t.progress)||0));
+    const stage=failed?t.failed_stage:t.status;
+    const label=failed ? (stMap[stage]||'处理')+'失败' : stMap[stage]||t.status;
+    const detail=failed?t.error:t.result?.filename;
+    const metrics=[`已用 ${taskDuration(t.elapsed_seconds)}`];
+    if(!terminal(t)){
+      if(queued) metrics.push(Number.isInteger(t.queue_ahead)?`前方 ${t.queue_ahead} 个任务`:'前方数量未知');
+      else if(Number.isFinite(t.stage_seconds?.[stage])) metrics.push(`本阶段 ${taskDuration(t.stage_seconds[stage])}`);
+      metrics.push(Number.isFinite(t.eta_seconds)?`预计剩余 ${taskDuration(t.eta_seconds)}`:'预计剩余时间暂无法估计');
+    }
     row.innerHTML=`
       <div class="info">
         <div class="t-title">${escHtml((t.artist?t.artist+' - ':'')+t.title)}</div>
-        <div class="t-sub${t.status==='failed'?' err':''}">${
-          t.status==='failed' ? escHtml(t.error||'失败') :
-          t.status==='done' ? escHtml(t.result?.filename||stMap[t.status]) : (stMap[t.status]||t.status)+' '+pct+'%'
-        }</div>
-        <div class="bar"><i style="width:${pct}%"></i></div>
+        <div class="t-sub${failed?' err':''}">${escHtml(label)}${queued||terminal(t)?'':` · ${pct}%`}</div>
+        <div class="t-sub">${metrics.join(' · ')}</div>
+        ${terminal(t)&&detail?`<div class="t-sub${failed?' err':''}">${escHtml(detail)}</div>`:''}
+        ${failed||queued?'':`<div class="bar"><i style="width:${pct}%"></i></div>`}
       </div>`;
     wrap.appendChild(row);
   });
