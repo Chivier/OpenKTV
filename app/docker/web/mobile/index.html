@@ -229,14 +229,25 @@ async function topSong(id){ await fetch(`/api/queue/${id}/top`,{method:'POST'});
 async function delSong(id){ await fetch(`/api/queue/${id}`,{method:'DELETE'}); }
 
 // ===== Song search & add =====
-let searchTimer;
+let searchTimer, songsRequest, songsRequestId=0;
 searchInput.addEventListener('input',()=>{
   clearTimeout(searchTimer);
   searchTimer=setTimeout(()=>loadSongs(searchInput.value.trim()),220);
 });
-async function loadSongs(q=''){
-  const res=await fetch(`/api/songs${q?`?q=${encodeURIComponent(q)}`:''}`);
-  renderSongs(await res.json());
+async function loadSongs(q=searchInput.value.trim()){
+  const query=String(q).trim();
+  const requestId=++songsRequestId;
+  songsRequest?.abort();
+  const request=new AbortController();
+  songsRequest=request;
+  try{
+    const res=await fetch(`/api/songs${query?`?q=${encodeURIComponent(query)}`:''}`,{signal:request.signal});
+    const list=await res.json();
+    if(request.signal.aborted||requestId!==songsRequestId||searchInput.value.trim()!==query) return;
+    renderSongs(list,query);
+  }catch(e){
+    if(!request.signal.aborted) console.warn('曲库加载失败',e);
+  }
 }
 function searchElsewhere(){
   switchTabByName('online');
@@ -244,8 +255,8 @@ function searchElsewhere(){
   if(onlineInput.value) onlineSearch();
   else onlineInput.focus();
 }
-function renderSongs(list){
-  const searching=searchInput.value.trim();
+function renderSongs(list, searching=searchInput.value.trim()){
+  searching=String(searching).trim();
   document.getElementById('empty-title').textContent=searching?'曲库里没找到':'曲库还是空的';
   document.getElementById('empty-sub').textContent=searching?'换个关键词，或到线上继续搜索':'在线搜索，添加第一首歌';
   const el=document.getElementById('song-list');
@@ -520,7 +531,7 @@ function pollTasks(){
         lastDoneTitles[finishedNow.id]=true;
         showToast(`《${finishedNow.artist||''} ${finishedNow.title}》已入库 🎶`);
         await fetch('/api/scan',{method:'POST'});
-        loadSongs(finishedNow.title);
+        await loadSongs();
       }
       if(!active){clearInterval(tasksTimer);tasksTimer=null;}
     }catch(e){/* 工具服务暂不可达,下轮再试 */}
