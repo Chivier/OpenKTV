@@ -15,6 +15,35 @@ module.exports = function createLyricsRouter({ db, log }) {
   const CACHE_DIR = '/data/lyrics';
   try { fs.mkdirSync(CACHE_DIR, { recursive: true }); } catch (_) { /* 已存在 */ }
 
+  const kanaRomaji = new Map(Object.entries({
+    あ:'a',い:'i',う:'u',え:'e',お:'o',か:'ka',き:'ki',く:'ku',け:'ke',こ:'ko',さ:'sa',し:'shi',す:'su',せ:'se',そ:'so',
+    た:'ta',ち:'chi',つ:'tsu',て:'te',と:'to',な:'na',に:'ni',ぬ:'nu',ね:'ne',の:'no',は:'ha',ひ:'hi',ふ:'fu',へ:'he',ほ:'ho',
+    ま:'ma',み:'mi',む:'mu',め:'me',も:'mo',や:'ya',ゆ:'yu',よ:'yo',ら:'ra',り:'ri',る:'ru',れ:'re',ろ:'ro',わ:'wa',を:'wo',ん:'n',
+    が:'ga',ぎ:'gi',ぐ:'gu',げ:'ge',ご:'go',ざ:'za',じ:'ji',ず:'zu',ぜ:'ze',ぞ:'zo',だ:'da',ぢ:'ji',づ:'zu',で:'de',ど:'do',
+    ば:'ba',び:'bi',ぶ:'bu',べ:'be',ぼ:'bo',ぱ:'pa',ぴ:'pi',ぷ:'pu',ぺ:'pe',ぽ:'po',ぁ:'a',ぃ:'i',ぅ:'u',ぇ:'e',ぉ:'o',ゃ:'ya',ゅ:'yu',ょ:'yo',っ:'',ゔ:'vu',ー:'-',
+  }));
+  for (const [kana, value] of [...kanaRomaji]) {
+    kanaRomaji.set(kana.replace(/[ぁ-ゖ]/g, c => String.fromCharCode(c.charCodeAt(0) + 0x60)), value);
+  }
+  function repairLyricText(text) {
+    return String(text || '').normalize('NFKC').replace(/<[^>]+>/g, '').trim()
+      .replace(/[ \t]+/g, ' ').replace(/\b([A-Za-z]+)\s+(['’])\s*([A-Za-z]+)\b/g, '$1$2$3')
+      .replace(/\s+([,.!?;:%])/g, '$1');
+  }
+  function toRomaji(text) {
+    if (!/[\u3040-\u30ff]/.test(text)) return '';
+    return [...text].map(ch => kanaRomaji.get(ch) || ch).join('');
+  }
+  function enrichLine(line) {
+    const text = repairLyricText(line.text);
+    const romaji = line.romaji || toRomaji(text);
+    return romaji ? { ...line, text, romaji } : { ...line, text };
+  }
+  function enrichPayload(payload) {
+    return payload && Array.isArray(payload.lyrics)
+      ? { ...payload, lyrics: payload.lyrics.map(enrichLine) } : payload;
+  }
+
   function parseLrc(lrc) {
     const out = [];
     for (const line of String(lrc || '').split('\n')) {
@@ -22,7 +51,7 @@ module.exports = function createLyricsRouter({ db, log }) {
       if (!m) continue;
       const t = (+m[1]) * 60 + (+m[2]) + (m[3] ? parseFloat(`0.${m[3]}`) : 0);
       const text = m[4].trim();
-      if (text) out.push({ t: Math.round(t * 1000) / 1000, text });
+      if (text) out.push(enrichLine({ t: Math.round(t * 1000) / 1000, text }));
     }
     out.sort((a, b) => a.t - b.t);
     return out;
@@ -130,7 +159,7 @@ module.exports = function createLyricsRouter({ db, log }) {
       const cached = JSON.parse(fs.readFileSync(cacheFile, 'utf8'));
       // 命中的永久用缓存;空结果一天内不重试,避免每首都白等一次超时
       if (cached.lyrics || cached.lookupVersion === 2 && Date.now() - (cached.fetched_at || 0) < 86400000) {
-        return res.json(cached);
+        return res.json(enrichPayload(cached));
       }
     } catch (_) { /* 无缓存 */ }
 
