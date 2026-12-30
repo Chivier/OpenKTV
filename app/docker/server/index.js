@@ -457,32 +457,56 @@ app.delete('/api/queue/:id', (req, res) => {
 });
 
 app.post('/api/queue/next', (req, res) => {
+  advanceQueue(req.body?.queue_id);
+  res.json({ ok: true });
+});
+
+function advanceQueue(expectedId) {
   const cur = db.prepare("SELECT * FROM queue WHERE status='playing' ORDER BY id LIMIT 1").get();
+  if (expectedId != null && cur?.id !== expectedId) return;
   if (cur) {
     db.prepare("UPDATE queue SET status='done' WHERE id=?").run(cur.id);
     db.prepare('INSERT INTO history (song_id,nickname) VALUES (?,?)').run(cur.song_id, cur.nickname);
   }
   const nxt = db.prepare("SELECT * FROM queue WHERE status='waiting' ORDER BY is_top DESC, id ASC LIMIT 1").get();
   if (nxt) db.prepare("UPDATE queue SET status='playing' WHERE id=?").run(nxt.id);
-  broadcastQueue(); res.json({ ok: true });
-});
+  broadcastQueue();
+}
 
 // ---------- WebSocket ----------
 const server = http.createServer(app);
 const wss = new WebSocketServer({ server, path: '/ws' });
+const playback = require('./playback')();
 
-function broadcastQueue() {
-  const payload = JSON.stringify({ type: 'queue', data: getQueueWithSongs() });
+function queueMessage() {
+  const data = getQueueWithSongs();
+  return { type: 'queue', data, playback: playback.select(data) };
+}
+
+function broadcast(message) {
+  const payload = JSON.stringify(message);
   wss.clients.forEach(c => { if (c.readyState === 1) c.send(payload); });
 }
 
+function broadcastQueue() {
+  broadcast(queueMessage());
+}
+
 wss.on('connection', ws => {
-  ws.send(JSON.stringify({ type: 'queue', data: getQueueWithSongs() }));
+  ws.send(JSON.stringify(queueMessage()));
   ws.on('message', msg => {
     try {
       const p = JSON.parse(msg);
-      if (p.type === 'control')
-        wss.clients.forEach(c => { if (c.readyState === 1) c.send(JSON.stringify(p)); });
+      if (p.type === 'tv_tick') {
+        const state = playback.tick(p);
+        if (state) ws.send(JSON.stringify(state));
+      } else if (p.type === 'control') {
+        if (p.action === 'next') return advanceQueue(p.queue_id);
+        if (['play_pause', 'play', 'pause', 'repeat', 'seek'].includes(p.action)) {
+          const state = playback.control(p);
+          if (state) broadcast(state);
+        } else broadcast(p);
+      }
     } catch(e) {}
   });
 });

@@ -194,6 +194,7 @@
 </script>
 <title>OpenKTV</title>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
+<script src="/tv/playback.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/hls.js/1.5.13/hls.min.js" defer></script>
 <style>
 :root{
@@ -1295,6 +1296,7 @@ startButton.onclick=e=>{
   e.stopPropagation();
   if(!curSong)return;
   VoiceManager.wake(video);
+  if(playback.paused)playback.control('play');
   isPaused=false;
   if(startButton.dataset.retry==='1')loadSong(video,curSong.song_id);
   else {beginLoading();playCurrent();}
@@ -1307,7 +1309,7 @@ function loadSong(v,songId){
   const fallbackToRaw=()=>{
     destroyHls();
     v.src=`${BASE}/stream/${songId}`;
-    if(isPaused)promptStart();else playCurrent();
+    if(!playback.paused)playCurrent();
   };
   if(window.Hls&&Hls.isSupported()){
     // 服务端现在是"渐进式"生成 HLS：一首歌刚点开时，子播放列表(video.m3u8/
@@ -1326,14 +1328,14 @@ function loadSong(v,songId){
         fallbackToRaw();
       }
     });
-    hls.on(Hls.Events.MANIFEST_PARSED,()=>{if(isPaused)promptStart();else playCurrent();});
+    hls.on(Hls.Events.MANIFEST_PARSED,()=>{if(!playback.paused)playCurrent();});
     hls.loadSource(url);
     hls.attachMedia(v);
     hlsInstance=hls;
   }else if(v.canPlayType('application/vnd.apple.mpegurl')){
     v.src=url;
     v.addEventListener('error',fallbackToRaw,{once:true});
-    if(isPaused)promptStart();else playCurrent();
+    if(!playback.paused)playCurrent();
   }else{
     fallbackToRaw();
   }
@@ -1351,7 +1353,29 @@ function setConnStatus(ok){
   document.getElementById('conn-lbl').textContent=ok?'在线':'连接中…';
   el.title=ok?'已连接到后端服务器':'与后端服务器连接已断开，正在自动重连…';
 }
-function connectWS(){const ws=new WebSocket(`${location.protocol==='https:'?'wss':'ws'}://${location.host}/ws`);ws.onopen=()=>setConnStatus(true);ws.onmessage=ev=>{const m=JSON.parse(ev.data);if(m.type==='queue'){queueData=m.data;renderAll();}if(m.type==='control')handleRemote(m);};ws.onclose=()=>{setConnStatus(false);setTimeout(connectWS,2000);};ws.onerror=()=>setConnStatus(false);window._ws=ws;}
+const playback=syncPlayback(video,()=>curSong,playCurrent,()=>{
+  clearTimeout(startTimeout);startButton.hidden=true;loading.classList.remove('show','prompt');
+});
+let receivedQueue=false;
+function connectWS(){
+  const ws=new WebSocket(`${location.protocol==='https:'?'wss':'ws'}://${location.host}/ws`);
+  window._ws=ws;
+  ws.onopen=()=>setConnStatus(true);
+  ws.onmessage=ev=>{
+    const m=JSON.parse(ev.data);
+    if(m.type==='queue'){
+      receivedQueue=true;
+      queueData=m.data;
+      playback.prepare(m.playback);
+      renderAll();
+      playback.receive(m.playback);
+    }
+    if(m.type==='playback')playback.receive(m);
+    if(m.type==='control')handleRemote(m);
+  };
+  ws.onclose=()=>{setConnStatus(false);setTimeout(connectWS,2000);};
+  ws.onerror=()=>setConnStatus(false);
+}
 connectWS();
 function renderAll(){
   const playing=queueData.find(q=>q.status==='playing');
@@ -1369,7 +1393,7 @@ function renderAll(){
     document.getElementById('ni-meta').textContent=`${playing.artist||''} · ${playing.nickname}`;
     document.getElementById('ov-title').textContent=playing.title;
     document.getElementById('ov-artist').textContent=`${playing.artist||''} · ${playing.nickname}`;
-    if(!curSong||curSong.queue_id!==playing.queue_id){curSong=playing;loadSong(video,playing.song_id);endingNotified=false;if(window.loadLyrics)loadLyrics(playing.song_id);}
+    if(!curSong||curSong.queue_id!==playing.queue_id){curSong=playing;isPaused=false;video.playbackRate=1;loadSong(video,playing.song_id);endingNotified=false;if(window.loadLyrics)loadLyrics(playing.song_id);}
   }else{document.getElementById('now-idle').style.display='flex';video.style.display='none';document.getElementById('now-info').classList.remove('show');document.getElementById('video-loading').classList.remove('show');hideToast();clearTimeout(startTimeout);startButton.hidden=true;curSong=null;destroyHls();video.removeAttribute('src');video.load();
     if(isFS)exitKtvFullscreen();}
 }
@@ -1394,9 +1418,19 @@ video.addEventListener('playing',()=>{
   startButton.hidden=true;
 });
 video.addEventListener('pause',syncPauseUI);
-function togglePause(){VoiceManager.wake(video);if(!startButton.hidden)startButton.click();else if(video.paused)playCurrent();else video.pause();}
-function cutSong(){fetch('/api/queue/next',{method:'POST'});}
-function restartSong(){VoiceManager.wake(video);video.currentTime=0;isPaused=false;video.play().catch(()=>{});showToast('重唱 🔄');}
+function togglePause(){
+  VoiceManager.wake(video);
+  if(!startButton.hidden){startButton.click();return;}
+  playback.control(video.paused?'play':'pause');
+  if(video.paused)playCurrent();else video.pause();
+}
+function cutSong(){
+  if(curSong)fetch('/api/queue/next',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({queue_id:curSong.queue_id})});
+}
+function restartSong(){
+  VoiceManager.wake(video);
+  if(!playback.control('repeat')){video.currentTime=0;playCurrent();showToast('重唱 🔄');}
+}
 function toggleVoice(){
   if(VoiceManager.isOriginal) VoiceManager.setAccompaniment(video);
   else VoiceManager.setOriginal(video);
@@ -1431,7 +1465,7 @@ video.addEventListener('timeupdate',()=>{if(!video.duration)return;document.getE
   }
 });
 function fmt(s){return`${Math.floor(s/60)}:${String(Math.floor(s%60)).padStart(2,'0')}`;}
-function seekVideo(e){const b=document.getElementById('prog-bar');video.currentTime=(e.offsetX/b.clientWidth)*(video.duration||0);}
+function seekVideo(e){const b=document.getElementById('prog-bar');const t=(e.offsetX/b.clientWidth)*(video.duration||0);if(Number.isFinite(t)&&!playback.control('seek',t))video.currentTime=t;}
 // 同一首歌只允许触发一次"切下一首"的请求，不管这次是由 ended 事件触发的，
 // 还是由下面的兜底检测触发的，避免重复调用 /api/queue/next 把队列多切一首。
 let advancedForQueueId=null;
@@ -1439,9 +1473,9 @@ function advanceToNextSong(){
   if(!curSong||advancedForQueueId===curSong.queue_id)return;
   advancedForQueueId=curSong.queue_id;
   isPaused=false; // 自然播完触发的自动切歌≠用户暂停意图，下一首要正常自动播放
-  fetch('/api/queue/next',{method:'POST'});
+  cutSong();
 }
-video.addEventListener('ended',advanceToNextSong);
+video.addEventListener('ended',()=>{if(video.ended)advanceToNextSong();});
 // 兜底检测：渐进式生成的 HLS 用的是 event 类型播放列表，hls.js 会先把它当"直播流"
 // 处理，等转码完成追加 #EXT-X-ENDLIST 后才转成"点播"语义——这个状态转换在个别
 // 时序下没能让 <video> 正确触发原生 ended 事件，画面会卡在最后一帧但不报任何错，
@@ -1460,7 +1494,7 @@ setInterval(()=>{
   if(nearEnd&&Math.abs(bufEnd-stallBufEnd)<0.05)stallStableCount++;
   else stallStableCount=0;
   stallBufEnd=bufEnd;
-  if(nearEnd&&stallStableCount>=4)advanceToNextSong();
+  if(nearEnd&&stallStableCount>=4&&(!Number.isFinite(video.duration)||bufEnd>=video.duration-0.5))advanceToNextSong();
 },1000);
 // Bug4修复：全屏（video移至body，fs-tap点击层，ktv_fs）
 const fsOv=document.getElementById('fs-ov'),fsTap=document.getElementById('fs-tap');
@@ -1985,7 +2019,7 @@ function fitArtistGrid(){
 window.fitArtistGrid=fitArtistGrid;
 window.addEventListener('resize',fitArtistGrid);
 window.addEventListener('orientationchange',fitArtistGrid);
-fetch('/api/queue').then(r=>r.json()).then(d=>{queueData=d;renderAll();});
+fetch('/api/queue').then(r=>r.json()).then(d=>{if(!receivedQueue){queueData=d;renderAll();}});
 </script>
 
 <!-- ====== 歌词逐字扫光浮层(open-ktv 新增) ====== -->
