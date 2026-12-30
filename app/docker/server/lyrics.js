@@ -121,7 +121,16 @@ module.exports = function createLyricsRouter({ db, log }) {
     // 已烧录逐字字幕的 MV:字幕在画面里,浮层让位(ktv-tools 烧录成功后写的标记)
     try {
       if (song.filepath && fs.existsSync(`${song.filepath}.ktv-ok`)) {
-        return res.json({ lyrics: null, burned: true, source: '已内嵌逐字字幕' });
+        // Old videos only: subtitle bounds in quarter-second ticks, measured before deployment.
+        const bounds = path.join(CACHE_DIR, `${song.id}.bands.json`);
+        let bands;
+        try {
+          if (fs.existsSync(bounds)) {
+            const data = JSON.parse(fs.readFileSync(bounds, 'utf8'));
+            if (data.filename === song.filename && data.size === fs.statSync(song.filepath).size) bands = data.bands;
+          }
+        } catch (_) { /* Ignore obsolete bounds without duplicating the lyrics. */ }
+        return res.json({ lyrics: null, burned: true, bands, source: '已内嵌逐字字幕' });
       }
     } catch (_) { /* 检测失败继续走正常流程 */ }
     const cacheFile = path.join(CACHE_DIR, `${song.id}.json`);
@@ -150,7 +159,7 @@ module.exports = function createLyricsRouter({ db, log }) {
       let best = null;
       for (let page = 0; page < 2 && !best; page++) {
         const q = encodeURIComponent(query);
-        const search = await netease(`/api/search/get/web?s=${q}&type=1&offset=${page * 10}&limit=10`);
+        const search = await netease(`/api/search/get?s=${q}&type=1&offset=${page * 10}&limit=10`);
         for (const s of (search.result || {}).songs || []) {
           const name = s.name || '';
           const candidates = (s.artists || []).map(a => a.name);

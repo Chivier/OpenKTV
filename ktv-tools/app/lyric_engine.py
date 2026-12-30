@@ -58,7 +58,7 @@ def fetch_lrc(title: str, artist: str) -> tuple[str, str] | None:
     try:
         for page in range(2):
             q = f"{title} {artist}".strip()
-            d = netease(f"/api/search/get/web?s={q}&type=1&offset={page*10}&limit=10")
+            d = netease(f"/api/search/get?s={q}&type=1&offset={page*10}&limit=10")
             for it in (d.get("result") or {}).get("songs") or []:
                 name = it.get("name") or ""
                 arts = ",".join(a.get("name", "") for a in it.get("artists") or [])
@@ -356,6 +356,7 @@ def build_ass(lines: list[dict], title: str, artist: str) -> str:
         t = max(0.0, t)
         return f"{int(t // 3600)}:{int(t % 3600 // 60):02d}:{t % 60:05.2f}"
 
+    # libass BorderStyle 4 draws one box per event. CC is 80% transparent.
     events = []
     for ln in lines:
         text = ln["text"]
@@ -379,7 +380,7 @@ ScaledBorderAndShadow: yes
 
 [V4+ Styles]
 Format: Name, Fontname, Fontsize, PrimaryColour, SecondaryColour, OutlineColour, BackColour, Bold, Italic, Underline, StrikeOut, ScaleX, ScaleY, Spacing, Angle, BorderStyle, Outline, Shadow, Alignment, MarginL, MarginR, MarginV, Encoding
-Style: KTV,Noto Sans CJK SC,58,&H0000D7FF,&H00FFFFFF,&H00002060,&H96000000,-1,0,0,0,100,100,0,0,1,2.6,1.2,2,60,60,52,1
+Style: KTV,Noto Sans CJK SC,58,&H0000D7FF,&H00FFFFFF,&H00002060,&HCC000000,-1,0,0,0,100,100,0,0,4,2.6,7,2,60,60,52,1
 
 [Events]
 Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text

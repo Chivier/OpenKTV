@@ -1990,6 +1990,9 @@ fetch('/api/queue').then(r=>r.json()).then(d=>{queueData=d;renderAll();});
 
 <!-- ====== 歌词逐字扫光浮层(open-ktv 新增) ====== -->
 <style>
+/* Old burned-in text: darken the area underneath, keeping bright strokes bright. */
+#legacy-shade{position:fixed;pointer-events:none;z-index:51;background:rgba(0,0,0,.2);mix-blend-mode:overlay;border-radius:5px}
+#now-panel #legacy-shade{position:absolute;z-index:2}
 #lyric-overlay{position:fixed;left:0;right:0;bottom:7vh;z-index:60;display:flex;flex-direction:column;
   align-items:center;gap:8px;pointer-events:none;transition:opacity .3s}
 #now-panel #lyric-overlay{position:absolute;bottom:10px;z-index:3;gap:3px}
@@ -2003,12 +2006,14 @@ fetch('/api/queue').then(r=>r.json()).then(d=>{queueData=d;renderAll();});
 #lyric-overlay .ly-line{position:relative;font-weight:900;color:rgba(255,255,255,.9);
   text-shadow:0 2px 14px rgba(0,0,0,.9);white-space:nowrap;max-width:92vw;overflow:hidden;
   text-overflow:ellipsis;font-size:36px;line-height:1.35}
+#lyric-overlay .ly-line:not(:empty):not(:has(#ly-base:empty)){
+  background:rgba(0,0,0,.2);padding:.08em .38em;border-radius:.22em;box-sizing:border-box}
 #lyric-overlay .ly-progress{width:min(32vw,360px);height:3px;border-radius:99px;background:rgba(255,255,255,.18);overflow:hidden;margin-top:-3px}
 #lyric-overlay .ly-pfill{width:0;height:100%;border-radius:inherit;background:linear-gradient(90deg,#ffd85e,#ff9d3c);transition:width .08s linear}
-#lyric-overlay .ly-next{font-size:22px;font-weight:700;color:rgba(255,255,255,.38);text-shadow:0 2px 8px rgba(0,0,0,.8)}
+#lyric-overlay .ly-next{font-size:22px;font-weight:700;color:rgba(255,255,255,.78);text-shadow:0 2px 8px rgba(0,0,0,.8)}
 #lyric-overlay .ly-next2{font-size:18px}
 #lyric-overlay #ly-base{display:inline-block}
-#lyric-overlay .ly-hi{position:absolute;left:0;top:0;width:0;overflow:hidden;white-space:nowrap;display:inline-block;
+#lyric-overlay .ly-hi{position:absolute;left:.38em;top:.08em;width:0;overflow:hidden;white-space:nowrap;display:inline-block;
   background:linear-gradient(90deg,#ffd85e,#ff9d3c);-webkit-background-clip:text;background-clip:text;
   -webkit-text-fill-color:transparent;color:#ffd85e}
 /* 老电视内核不支持 background-clip:text 时降级:纯金色文字,靠宽度裁切仍有扫光效果 */
@@ -2046,18 +2051,42 @@ fetch('/api/queue').then(r=>r.json()).then(d=>{queueData=d;renderAll();});
     ov.classList.toggle('hide',userHidden);
     ov.querySelector('#ly-h').textContent=userHidden?'显示歌词':'隐藏';
   };
+  const shade=document.createElement('div');
+  shade.id='legacy-shade';
+  shade.hidden=true;
+  let bands=[],lastTick=-1;
+  function updateShade(){
+    const tick=Math.floor(video.currentTime*4);
+    if(tick===lastTick || !video.videoWidth)return;
+    lastTick=tick;
+    const span=bands.find(([start,end])=>start<=tick && tick<end);
+    shade.hidden=!span;
+    if(!span)return;
+    if(shade.parentNode!==video.parentNode)video.after(shade);
+    // The player uses object-fit:contain. Ignore the letterbox bars.
+    const scale=Math.min(video.clientWidth/video.videoWidth,video.clientHeight/video.videoHeight);
+    const w=scale*video.videoWidth,h=scale*video.videoHeight;
+    shade.style.width=w*span[2]+'px';
+    shade.style.height=h*44/360+'px';
+    shade.style.left=(video.clientWidth-w*span[2])/2+'px';
+    shade.style.top=(video.clientHeight-h)/2+h*292/360+'px';
+  }
   window.loadLyrics=async function(songId){
+    bands=[];shade.hidden=true;lastTick=-1;
     const my=reqId=songId;ov.classList.remove('has-lines');LINES=[];el.src.textContent='';el.base.textContent='';el.hiT.textContent='';
     el.hi.style.width='0';el.pfill.style.width='0';el.n1.textContent='';el.n2.textContent='';
     try{
       const r=await fetch('/api/lyrics/'+my);const d=await r.json();
       if(reqId!==my)return;
-      if(d.burned){if(!userHidden){el.src.textContent='✅ 逐字字幕已内嵌MV';}return;}
+      if(d.burned){bands=d.bands||[];if(!userHidden){el.src.textContent='✅ 逐字字幕已内嵌MV';}return;}
       if(d.lyrics&&d.lyrics.length){ov.classList.add('has-lines');LINES=d.lyrics;el.src.dataset.s=(d.validation&&d.validation.status==='review'?'⚠️ 歌词待复核 · ':'')+(d.source||'');setOff(off);}
     }catch(e){}
   };
   const video=document.getElementById('ktv-video');
+  if(window.ResizeObserver)new ResizeObserver(()=>{lastTick=-1;}).observe(video);
+  video.addEventListener('emptied',()=>{shade.hidden=true;lastTick=-1;});
   (function tick(){
+    if(bands.length)updateShade();
     if(LINES.length){
       const now=(video.currentTime||0)+off;
       let i=-1;
