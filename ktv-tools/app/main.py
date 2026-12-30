@@ -1,26 +1,32 @@
 """ktv-tools:OpenKTV 的在线搜索 / 下载工具服务。
 
 职责刻意收窄:B站 + YouTube 搜索、yt-dlp 下载、文件名规范化后落曲库目录。
-下载/后续的分离任务走同一条串行队列(单 worker),适配 NAS 的有限算力;
-任务状态存内存,主服务前端通过 /tasks 轮询展示进度。
+下载最多预取一首,入库和 AI 处理保持单路串行。
+下载映射随曲库持久化,主服务前端通过 /tasks 轮询展示进度。
 """
 
+import json
+import logging
 import os
 import shutil
 import queue
 import re
+import sqlite3
 import subprocess
 import sys
 import threading
 import time
 import uuid
 from pathlib import Path
+from statistics import median
 
+import requests
 from fastapi import FastAPI, HTTPException, Response
 from pydantic import BaseModel
 
 from . import bilibili
 from . import lyric_engine
+from .video_identity import video_identity
 
 LIBRARY_DIR = Path(os.environ.get("LIBRARY_DIR", "/library"))
 STAGING_DIR = Path("/tmp/ktv-staging")
@@ -46,34 +52,126 @@ _UNSAFE_CHARS = re.compile(r'[\\/:*?"<>|\r\n\t]')
 
 app = FastAPI(title="ktv-tools")
 
-# ---------- 任务队列(串行:一次一首,不跟转码抢 CPU) ----------
+# ---------- 任务队列(下载预取 + 串行处理) ----------
 
 tasks: dict[str, dict] = {}
 _task_q: "queue.Queue[str]" = queue.Queue()
-_tasks_lock = threading.Lock()
+_ready: queue.Queue[tuple[dict, Path | None, threading.Event]] = queue.Queue(maxsize=1)
+_tasks_lock = threading.RLock()
+TASK_DB_PATH = LIBRARY_DIR / ".openktv-downloads.sqlite3"
+_downloads: dict[str, str] = {}
+
+
+def _file_stamp(filename: str) -> list[int] | None:
+    # 删除后同名文件可能属于别的视频，不能仅凭路径命中旧映射。
+    file = LIBRARY_DIR / filename
+    try:
+        info = file.stat()
+    except FileNotFoundError:
+        return None
+    return [info.st_ino, info.st_size, info.st_mtime_ns] if file.is_file() else None
+
+
+def _save_download(task: dict):
+    # 每个视频只保留最近一次任务。下载日志和进度时间戳不需要恢复。
+    payload = {k: v for k, v in task.items() if not k.startswith("_")}
+    with sqlite3.connect(TASK_DB_PATH) as db:
+        db.execute("INSERT OR REPLACE INTO downloads(video, payload) VALUES (?, ?)",
+                   (task["video"], json.dumps(payload, ensure_ascii=False)))
+
+
+def _restore_downloads():
+    LIBRARY_DIR.mkdir(parents=True, exist_ok=True)
+    with sqlite3.connect(TASK_DB_PATH) as db:
+        db.execute("CREATE TABLE IF NOT EXISTS downloads(video TEXT PRIMARY KEY, payload TEXT NOT NULL)")
+        saved = [json.loads(row[0]) for row in db.execute("SELECT payload FROM downloads")]
+    for task in sorted(saved, key=lambda item: item["created_at"]):
+        tid = task["id"]
+        tasks[tid] = task
+        _downloads[task["video"]] = tid
+        if task["status"] not in ("done", "failed"):
+            task.update(status="queued", progress=0)
+            _task_q.put(tid)
+
+
+def _has_file(task: dict) -> bool:
+    result = task.get("result")
+    return bool(result and task.get("stamp") and task["stamp"] == _file_stamp(result["filename"]))
 
 
 def _register(payload: dict) -> str:
     tid = uuid.uuid4().hex[:12]
+    now = time.time()
     task = {
         "id": tid,
-        "created_at": time.time(),
+        "created_at": now,
+        "stage_started_at": now,
+        "stage_seconds": {},
         "status": "queued",
         "progress": 0,
         **payload,
     }
     with _tasks_lock:
+        if "video" in task:
+            _save_download(task)
+            _downloads[task["video"]] = tid
         tasks[tid] = task
-    _task_q.put(tid)
+        _task_q.put(tid)
     return tid
 
 
-def _worker():
+def _stage(task: dict, status: str, progress: int | None = None, error: str | None = None):
+    with _tasks_lock:
+        now = time.time()
+        previous = task["status"]
+        task["stage_seconds"][previous] = task["stage_seconds"].get(previous, 0) + max(0, now - task["stage_started_at"])
+        task.update(status=status, stage_started_at=now)
+        if progress is not None:
+            task["progress"] = progress
+        if status in ("done", "failed"):
+            task["finished_at"] = now
+        if status == "failed":
+            task.update(failed_stage=previous, error=error)
+
+
+def _fail(task: dict, error: Exception):
+    with _tasks_lock:
+        _stage(task, "failed", error=str(error)[:500])
+        if "video" in task:
+            try:
+                _save_download(task)
+            except sqlite3.Error:
+                logging.exception("无法记录失败任务 %s", task["id"])
+
+
+def _download_worker():
     while True:
         tid = _task_q.get()
         task = tasks.get(tid)
         if not task:
+            _task_q.task_done()
             continue
+        downloaded = None
+        try:
+            if task.get("kind") not in ("separate", "lyricize", "audio2mv") and not _has_file(task):
+                _stage(task, "downloading")
+                downloaded = _ytdlp_download(task)
+                _stage(task, "queued")
+        except Exception as e:
+            _cleanup_staging(task)
+            _fail(task, e)
+            _task_q.task_done()
+            continue
+        # 仅限制队列长度仍会提前下载第三首。等处理线程接手后再取下一项。
+        taken = threading.Event()
+        _ready.put((task, downloaded, taken))
+        taken.wait()
+
+
+def _worker():
+    while True:
+        task, downloaded, taken = _ready.get()
+        taken.set()
         try:
             if task.get("kind") == "separate":
                 _run_separate_task(task)
@@ -82,23 +180,29 @@ def _worker():
             elif task.get("kind") == "audio2mv":
                 _run_audio2mv_task(task)
             else:
-                _run_download_task(task)
-        except Exception as e:  # noqa: BLE001 —— 队列 worker 兜一切异常
-            task["status"] = "failed"
-            task["error"] = str(e)[:500]
+                _run_download_task(task, downloaded)
+        except Exception as e:
+            _fail(task, e)
         finally:
-            _cleanup_staging()
+            _cleanup_staging(task)
+            _ready.task_done()
+            _task_q.task_done()
 
 
-def _run_download_task(task: dict):
-    task["status"] = "downloading"
-    downloaded = _ytdlp_download(task)
-    task["status"] = "moving"
-    task["result"] = _finalize(downloaded, task)
+def _run_download_task(task: dict, downloaded: Path | None):
+    if downloaded is not None:
+        _stage(task, "moving")
+        task["result"] = _finalize(downloaded, task)
+        task["stamp"] = _file_stamp(task["result"]["filename"])
+        if "video" in task:
+            _save_download(task)
     # 单音轨且开启自动分离:同一任务接续 Demucs 阶段,产出双音轨后才算 done。
     if task["result"].get("audio_tracks") == 1 and AUTO_SEPARATE:
         merged = _separate_and_merge(LIBRARY_DIR / task["result"]["filename"], task)
         task["result"].update(merged)
+        task["stamp"] = _file_stamp(merged["filename"])
+        if "video" in task:
+            _save_download(task)
     final_path = LIBRARY_DIR / task["result"]["filename"]
     if not AUTO_LYRICS:
         task["result"]["lyrics"] = "off"  # 全局开关关闭,浮层歌词接管
@@ -108,19 +212,22 @@ def _run_download_task(task: dict):
         task["result"]["lyrics"] = "native-ktv"
     elif task["result"].get("audio_tracks") == 2:
         task["result"].update(_burn_lyrics(final_path, task))
-    task["progress"] = 100
-    task["status"] = "done"
+    with _tasks_lock:
+        task["stamp"] = _file_stamp(final_path.name)
+        _stage(task, "done", 100)
+        if "video" in task:
+            _save_download(task)
 
 
 def _run_separate_task(task: dict):
+    _stage(task, "preparing")
     merged = _separate_and_merge(LIBRARY_DIR / task["file"], task)
     result = task.get("result") or {}
     result.update(merged)
     task["result"] = result
     if AUTO_LYRICS and result.get("audio_tracks") == 2:
         result.update(_burn_lyrics(LIBRARY_DIR / task["file"], task))
-    task["progress"] = 100
-    task["status"] = "done"
+    _stage(task, "done", 100)
 
 
 def _vocals_sidecar(file: Path) -> Path | None:
@@ -134,14 +241,14 @@ def _ensure_vocals_stem(src: Path, task: dict) -> Path | None:
     existing = _vocals_sidecar(src)
     if existing:
         return existing
-    task["status"] = "separating"
-    task["progress"] = 40
+    _stage(task, "separating", 40)
     out = LIBRARY_DIR / f"{src.stem}.vocals.m4a"
-    tmp = STAGING_DIR / "vocals.m4a"
-    STAGING_DIR.mkdir(parents=True, exist_ok=True)  # demucs 直接写这个路径,目录不存在会静默失败
+    staging = _staging(task)
+    tmp = staging / "vocals.m4a"
+    staging.mkdir(parents=True, exist_ok=True)  # demucs 直接写这个路径,目录不存在会静默失败
     proc = subprocess.Popen(
         [sys.executable, "-m", "app.demucs_sep", str(src),
-         str(STAGING_DIR / "instrumental.m4a"), DEMUCS_MODEL, str(tmp)],
+         str(staging / "instrumental.m4a"), DEMUCS_MODEL, str(tmp)],
         stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True,
         cwd="/srv", env=_clean_env(),
     )
@@ -160,17 +267,12 @@ def _ensure_vocals_stem(src: Path, task: dict) -> Path | None:
 
 
 def _run_lyricize_task(task: dict):
+    _stage(task, "preparing")
     src = LIBRARY_DIR / task["file"]
     _ensure_vocals_stem(src, task)
-    task["status"] = "lyrics"
-    task["progress"] = 10
     info = _burn_lyrics(src, task)
     task["result"] = {"filename": src.name, "audio_tracks": _probe_audio_tracks(src), **info}
-    task["progress"] = 100
-    task["status"] = "done"
-
-
-threading.Thread(target=_worker, daemon=True).start()
+    _stage(task, "done", 100)
 
 
 # ---------- 搜索 ----------
@@ -241,7 +343,6 @@ def _youtube_search(q: str, limit: int) -> list[dict]:
         )
         if out.returncode != 0:
             return []
-        import json
         data = json.loads(out.stdout or "{}")
     except Exception:
         return []
@@ -300,16 +401,22 @@ def download(body: DownloadBody):
     if not title:
         raise HTTPException(400, "歌名为空")
     ktv_source = body.ktv or bool(re.search(r"KTV|卡拉OK|卡拉ok| Karaoke", body.title, re.I))
-    tid = _register(
-        {
-            "url": body.url,
-            "artist": artist,
-            "title": title,
-            "quality": body.quality,
-            "ktv_source": ktv_source,
-        }
-    )
-    return {"task_id": tid}
+    try:
+        key, url = video_identity(body.url)
+    except ValueError as exc:
+        raise HTTPException(400, str(exc)) from exc
+    except requests.RequestException as exc:
+        raise HTTPException(502, "B 站短链接解析失败") from exc
+    with _tasks_lock:
+        old = tasks.get(_downloads.get(key))
+        if old and old["status"] != "failed":
+            if old["status"] != "done" or _has_file(old):
+                return {"task_id": old["id"], "reused": True}
+        payload = {"video": key, "url": url, "artist": artist, "title": title,
+                   "quality": body.quality, "ktv_source": ktv_source}
+        if old and _has_file(old):
+            payload.update(result=old["result"].copy(), stamp=old["stamp"])
+        return {"task_id": _register(payload), "reused": False}
 
 
 def _clean_env() -> dict:
@@ -321,8 +428,9 @@ def _clean_env() -> dict:
 
 
 def _ytdlp_download(task: dict) -> Path:
-    STAGING_DIR.mkdir(parents=True, exist_ok=True)
-    out_tmpl = str(STAGING_DIR / "dl.%(ext)s")
+    staging = _staging(task)
+    staging.mkdir(parents=True, exist_ok=True)
+    out_tmpl = str(staging / "dl.%(ext)s")
     height = QUALITIES[task["quality"]]
     fmt = (
         f"bestvideo[height<={height}]+bestaudio/"
@@ -347,7 +455,7 @@ def _ytdlp_download(task: dict) -> Path:
     ]
     proc = subprocess.Popen(
         cmd, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
-        text=True, cwd=str(STAGING_DIR), env=_clean_env(),
+        text=True, cwd=str(staging), env=_clean_env(),
         start_new_session=True,
     )
 
@@ -372,17 +480,22 @@ def _ytdlp_download(task: dict) -> Path:
     stall_limit = int(os.environ.get("DOWNLOAD_STALL_TIMEOUT", "120"))
     while proc.poll() is None:
         time.sleep(2)
-        with _tasks_lock:
-            idle = time.time() - last_output
         # reader 线程更新过进度即视为活跃(用任务进度键的写入时间近似)
         if task.get("_last_progress_ts", 0) > last_output:
             last_output = task["_last_progress_ts"]
-        if time.time() - last_output > stall_limit:
-            os.killpg(os.getpgid(proc.pid), 15)
+        if time.time() - last_output > stall_limit and proc.poll() is None:
+            # start_new_session 使 pid 等于进程组 ID。回收下载进程后再清理暂存目录。
+            os.killpg(proc.pid, 15)
+            try:
+                proc.wait(timeout=5)
+            except subprocess.TimeoutExpired:
+                os.killpg(proc.pid, 9)
+                proc.wait()
+            reader.join(timeout=5)
             raise RuntimeError(f"下载停滞超过{stall_limit}秒,已终止(通常是 CDN 节点悬挂),可重试")
     reader.join(timeout=5)
     code = proc.returncode
-    files = [p for p in STAGING_DIR.iterdir() if p.is_file()]
+    files = [p for p in staging.iterdir() if p.is_file()]
     if code != 0 or not files:
         tail = (task.get("_tail") or "").strip()[-400:]
         raise RuntimeError(f"yt-dlp 退出码 {code},未产出文件。输出尾部: {tail}")
@@ -429,8 +542,9 @@ def _finalize(file: Path, task: dict) -> dict:
     ext = file.suffix.lower() or ".mp4"
     LIBRARY_DIR.mkdir(parents=True, exist_ok=True)
     target = LIBRARY_DIR / f"{name}{ext}"
-    if target.exists():
-        target = LIBRARY_DIR / f"{name} [{task.get('url', '').rstrip('/').split('/')[-1][:24]}]{ext}"
+    # 同名不同视频和分 P 还要避开分离后的 MKV，防止覆盖另一条映射。
+    if target.exists() or target.with_suffix(".mkv").exists():
+        target = LIBRARY_DIR / f"{name} [{task['id']}]{ext}"
     shutil.move(str(file), str(target))
     target = Path(target)
     return {
@@ -453,18 +567,12 @@ def _probe_audio_tracks(file: Path) -> int:
         return 1
 
 
-def _cleanup_staging():
-    """递归清空暂存区(分离阶段会产生子目录)。"""
-    if not STAGING_DIR.exists():
-        return
-    for p in STAGING_DIR.iterdir():
-        try:
-            if p.is_dir():
-                shutil.rmtree(p)
-            else:
-                p.unlink()
-        except OSError:
-            pass
+def _staging(task: dict) -> Path:
+    return STAGING_DIR / task["id"]
+
+
+def _cleanup_staging(task: dict):
+    shutil.rmtree(_staging(task), ignore_errors=True)
 
 
 def _run_ffmpeg(args: list[str], timeout: int) -> None:
@@ -485,17 +593,17 @@ def _separate_and_merge(src: Path, task: dict) -> dict:
     if _probe_audio_tracks(src) >= 2:
         return {"filename": src.name, "audio_tracks": 2, "skipped": True}
 
-    STAGING_DIR.mkdir(parents=True, exist_ok=True)
-    instrumental = STAGING_DIR / "instrumental.m4a"
+    staging = _staging(task)
+    staging.mkdir(parents=True, exist_ok=True)
+    instrumental = staging / "instrumental.m4a"
 
-    task["status"] = "separating"
-    task["progress"] = 40
+    _stage(task, "separating", 40)
     vocals_sidecar = LIBRARY_DIR / f"{src.stem}.vocals.m4a"
     proc = subprocess.Popen(
         [
             sys.executable, "-m", "app.demucs_sep",
             str(src), str(instrumental), DEMUCS_MODEL,
-            *( [str(STAGING_DIR / "vocals.m4a")] if not vocals_sidecar.exists() else [] ),
+            *( [str(staging / "vocals.m4a")] if not vocals_sidecar.exists() else [] ),
         ],
         stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True,
         cwd="/srv", env=_clean_env(),
@@ -513,9 +621,8 @@ def _separate_and_merge(src: Path, task: dict) -> dict:
         err = (proc.stderr.read() or "")[-300:] if proc.stderr else ""
         raise RuntimeError(f"Demucs 分离失败(退出码 {code}): {err}")
 
-    task["status"] = "merging"
-    task["progress"] = 90
-    merged = STAGING_DIR / "merged.mkv"
+    _stage(task, "merging", 90)
+    merged = staging / "merged.mkv"
     _run_ffmpeg(
         [
             "ffmpeg", "-y", "-i", str(src), "-i", str(instrumental),
@@ -532,7 +639,7 @@ def _separate_and_merge(src: Path, task: dict) -> dict:
     if final.exists():
         final.unlink()
     shutil.move(str(merged), str(final))
-    staged_vocals = STAGING_DIR / "vocals.m4a"
+    staged_vocals = staging / "vocals.m4a"
     if staged_vocals.is_file() and not vocals_sidecar.exists():
         shutil.move(str(staged_vocals), str(vocals_sidecar))  # 歌词对齐/AI评分的人声参考
     return {"filename": final.name, "audio_tracks": _probe_audio_tracks(final)}
@@ -544,16 +651,16 @@ def _burn_lyrics(file: Path, task: dict) -> dict:
     try:
         title = task.get("title") or file.stem
         artist = task.get("artist") or ""
-        task["status"] = "lyrics"
-        task["progress"] = 92
+        _stage(task, "lyrics", 92)
         got = lyric_engine.process(file, title, artist, vocals_path=_vocals_sidecar(file))
         if not got:
             return {"lyrics": "no-lyrics"}
         ass_text, source, fit_summary = got
-        STAGING_DIR.mkdir(parents=True, exist_ok=True)
-        ass_path = STAGING_DIR / "lyric.ass"
+        staging = _staging(task)
+        staging.mkdir(parents=True, exist_ok=True)
+        ass_path = staging / "lyric.ass"
         ass_path.write_text(ass_text, encoding="utf-8")
-        out = STAGING_DIR / "burned.mkv"
+        out = staging / "burned.mkv"
         # 用系统 ffmpeg(带 libass);静态 ffmpeg 无字幕滤镜。中文字体由镜像内置。
         cmd = [
             "/usr/bin/ffmpeg", "-y", "-v", "error",
@@ -631,16 +738,16 @@ def _audio_meta(audio: Path) -> tuple[str, str]:
 
 def _wrap_audio(src: Path, task: dict) -> Path:
     """纯音频 → 静态背景 MKV(歌名/歌手画面),之后完全复用分离+烧录管线。"""
-    task["status"] = "wrapping"
-    task["progress"] = 5
-    STAGING_DIR.mkdir(parents=True, exist_ok=True)
+    _stage(task, "wrapping", 5)
+    staging = _staging(task)
+    staging.mkdir(parents=True, exist_ok=True)
 
     def esc(t: str) -> str:
         return _sanitize(t).replace(":", " ").replace("'", "")[:28]
 
     title_s = esc(task.get("title") or src.stem)
     artist_s = esc(task.get("artist") or "未知歌手")
-    bg = STAGING_DIR / "bg.png"
+    bg = staging / "bg.png"
     _run_ffmpeg([
         "/usr/bin/ffmpeg", "-y", "-v", "error",
         "-f", "lavfi", "-i", "color=c=0x0e0e22:s=1280x720:d=1",
@@ -655,7 +762,7 @@ def _wrap_audio(src: Path, task: dict) -> Path:
         "-frames:v", "1", str(bg),
     ], 60)
 
-    wrapped = STAGING_DIR / "wrapped.mkv"
+    wrapped = staging / "wrapped.mkv"
     # 12fps 足够字幕扫光平滑;静态画面编码开销极小
     _run_ffmpeg([
         "/usr/bin/ffmpeg", "-y", "-v", "error",
@@ -669,6 +776,7 @@ def _wrap_audio(src: Path, task: dict) -> Path:
 
 
 def _run_audio2mv_task(task: dict):
+    _stage(task, "preparing")
     audio = Path(task["file"]) if Path(task["file"]).is_file() else _find_audio(task["file"])
     if not audio:
         raise RuntimeError(f"音频文件不存在: {task['file']}")
@@ -681,8 +789,7 @@ def _run_audio2mv_task(task: dict):
     if AUTO_LYRICS and merged.get("audio_tracks") == 2:
         result.update(_burn_lyrics(LIBRARY_DIR / merged["filename"], task))
     task["result"] = result
-    task["progress"] = 100
-    task["status"] = "done"
+    _stage(task, "done", 100)
 
 
 class AudioBody(BaseModel):
@@ -750,24 +857,77 @@ def separate(body: SeparateBody):
 # ---------- 任务状态 ----------
 
 
+def _task_views(detail_id: str | None = None):
+    # 同类成功任务从各阶段开始到结束的实际耗时，包含后续可选步骤，排除排队。
+    samples = {}
+    for task in tasks.values():
+        if task["status"] != "done":
+            continue
+        remaining = 0
+        for stage, seconds in reversed(task["stage_seconds"].items()):
+            if stage == "queued":
+                continue
+            remaining += seconds
+            key = (task.get("kind"), task.get("ktv_source"), stage)
+            samples.setdefault(key, []).append(remaining)
+
+    # 活跃任务全部可见，长队列也保留最近的终态（包括刚失败的任务）。
+    terminal = [tid for tid, t in tasks.items() if t["status"] in ("done", "failed")]
+    limit = max(10, 50 - (len(tasks) - len(terminal)))
+    recent = {detail_id} if detail_id else set(terminal[-limit:])
+    now = time.time()
+    ahead = wait = 0
+    views = {}
+    for tid, task in tasks.items():
+        status = task["status"]
+        if status in ("done", "failed") and tid not in recent:
+            continue
+        queued = status == "queued"
+        times = task["stage_seconds"].copy()
+        view = {k: task.get(k) for k in ("id", "title", "artist", "status", "progress", "error",
+                                        "created_at", "stage_started_at", "finished_at", "failed_stage")}
+        view["result"] = task["result"].copy() if task.get("result") is not None else None
+        view["elapsed_seconds"] = max(0, int(task.get("finished_at", now) - task["created_at"]))
+        view["queue_ahead"] = ahead if queued else 0
+        view["eta_seconds"] = 0 if status == "done" else None
+        if status not in ("done", "failed"):
+            times[status] = times.get(status, 0) + max(0, now - task["stage_started_at"])
+            stage = ("preparing" if task.get("kind") else "downloading") if queued else status
+            if queued and ("downloading" in times or task.get("stamp")):
+                stage = "moving" if not task.get("stamp") else "separating"
+            history = samples.get((task.get("kind"), task.get("ktv_source"), stage), [])
+            # 前序耗时未知、样本不足或已经超出估计时，不给出虚假的倒计时。
+            if wait is not None and len(history) >= 2:
+                left = median(history[-10:]) - (0 if queued else times[status])
+                if left > 0:
+                    view["eta_seconds"] = wait + max(1, round(left))
+            wait = view["eta_seconds"]
+            ahead += 1
+        view["stage_seconds"] = {k: round(v, 3) for k, v in times.items()}
+        views[tid] = view
+    return views
+
+
 @app.get("/tasks")
 def list_tasks():
     with _tasks_lock:
-        items = sorted(tasks.values(), key=lambda t: t["created_at"], reverse=True)
-    return [
-        {k: t.get(k) for k in ("id", "title", "artist", "status", "progress", "error", "result")}
-        for t in items[:50]
-    ]
+        return list(reversed(_task_views().values()))
 
 
 @app.get("/tasks/{tid}")
 def get_task(tid: str):
-    task = tasks.get(tid)
-    if not task:
-        raise HTTPException(404, "任务不存在")
-    return {k: task.get(k) for k in ("id", "title", "artist", "status", "progress", "error", "result")}
+    with _tasks_lock:
+        if tid not in tasks:
+            raise HTTPException(404, "任务不存在")
+        return _task_views(tid)[tid]
 
 
 @app.get("/health")
 def health():
     return {"ok": True, "library": str(LIBRARY_DIR)}
+
+
+# 所有处理函数就绪后再消费重启时恢复的任务。
+_restore_downloads()
+threading.Thread(target=_worker, daemon=True).start()
+threading.Thread(target=_download_worker, daemon=True).start()

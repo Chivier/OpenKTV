@@ -30,7 +30,7 @@ module.exports = function createLyricsRouter({ db, log }) {
 
   async function netease(pathname) {
     const controller = new AbortController();
-    const timer = setTimeout(() => controller.abort(), 10000);
+    const timer = setTimeout(() => controller.abort(), 3500);
     try {
       const res = await fetch('https://music.163.com' + pathname, {
         headers: {
@@ -40,7 +40,7 @@ module.exports = function createLyricsRouter({ db, log }) {
         signal: controller.signal,
       });
       try { return await res.json(); } catch (_) { return {}; }
-    } finally {
+    } catch (_) { return {}; } finally {
       clearTimeout(timer);
     }
   }
@@ -48,14 +48,14 @@ module.exports = function createLyricsRouter({ db, log }) {
   // QQ 音乐兜底:周杰伦等艺人的版权不在网易云,网易搜不到官方版时走这里。
   async function qq(pathname) {
     const controller = new AbortController();
-    const timer = setTimeout(() => controller.abort(), 10000);
+    const timer = setTimeout(() => controller.abort(), 3500);
     try {
       const res = await fetch('https://c.y.qq.com' + pathname, {
         headers: { Referer: 'https://y.qq.com', 'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) Chrome/120' },
         signal: controller.signal,
       });
       try { return await res.json(); } catch (_) { return {}; }
-    } finally {
+    } catch (_) { return {}; } finally {
       clearTimeout(timer);
     }
   }
@@ -129,24 +129,27 @@ module.exports = function createLyricsRouter({ db, log }) {
     try {
       const cached = JSON.parse(fs.readFileSync(cacheFile, 'utf8'));
       // 命中的永久用缓存;空结果一天内不重试,避免每首都白等一次超时
-      if (cached.lyrics || Date.now() - (cached.fetched_at || 0) < 86400000) {
+      if (cached.lyrics || cached.lookupVersion === 2 && Date.now() - (cached.fetched_at || 0) < 86400000) {
         return res.json(cached);
       }
     } catch (_) { /* 无缓存 */ }
 
     try {
-      const wantTitle = song.title.replace(/\s*[(【].*?[)】]\s*/g, '').trim();
+      // 导入标题可能被截断在“知我（《剑来”，合唱歌手也常被平台分开标注。
+      const wantTitle = song.title.replace(/\s*[（(【].*$/, '').trim().replace(/^《([^》]+)》$/, '$1') || song.title;
+      const artists = (song.artist || '').split(/[&、,，/]/).map(x=>x.trim()).filter(Boolean);
+      const query = `${wantTitle} ${artists.at(-1) || ''}`.trim();
       // 网易云搜索爱把翻唱/Live顶到前面(搜「晴天 周杰伦」首页全是翻唱),
       // 策略:逐页找,歌手已知时必须命中歌手(+3)才算数,找不到宁可无歌词。
       let best = null;
       for (let page = 0; page < 2 && !best; page++) {
-        const q = encodeURIComponent(`${song.title} ${song.artist || ''}`.trim());
+        const q = encodeURIComponent(query);
         const search = await netease(`/api/search/get/web?s=${q}&type=1&offset=${page * 10}&limit=10`);
         for (const s of (search.result || {}).songs || []) {
           const name = s.name || '';
-          const artists = (s.artists || []).map(a => a.name).join(',');
+          const candidates = (s.artists || []).map(a => a.name);
           let score = 0;
-          if (song.artist && artists.includes(song.artist)) score += 3;
+          if (artists.some(a => candidates.includes(a))) score += 3;
           if (name.includes(wantTitle) || wantTitle.includes(name)) score += 2;
           // 翻唱/Live/伴奏版降分;「XX版」要单独锚定歌名尾部,拼上歌手后 $ 会失效
           if (/伴奏|翻唱|cover|live/i.test(name) || /版$/.test(name.trim())) score -= 2;
@@ -166,14 +169,14 @@ module.exports = function createLyricsRouter({ db, log }) {
       }
       if (!lyrics) {
         // QQ 音乐兜底:要求歌手命中且歌名匹配,跳过 Live/伴奏版
-        const q = encodeURIComponent(`${song.title} ${song.artist || ''}`.trim());
+        const q = encodeURIComponent(query);
         const qqSearch = await qq(`/soso/fcgi-bin/client_search_cp?w=${q}&format=json&n=10`);
         const qqList = ((qqSearch.data || {}).song || {}).list || [];
         const qqBest = qqList.find(s => {
           const name = s.songname || '';
           const singers = (s.singer || []).map(a => a.name).join(',');
           const titleOk = name.includes(wantTitle) || wantTitle.includes(name);
-          const artistOk = !song.artist || singers.includes(song.artist);
+          const artistOk = !song.artist || artists.some(a=>singers.includes(a));
           const junk = /live|伴奏|翻唱|版$|cover/i.test(name.trim());
           return titleOk && artistOk && !junk;
         });
@@ -189,12 +192,12 @@ module.exports = function createLyricsRouter({ db, log }) {
       if (!lyrics) {
         // LRCLIB 作为公开 LRC 兜底。网易云/QQ 被限流或返回非 JSON 时，不能让整首歌变成 502。
         try {
-          const q = encodeURIComponent(`${song.title} ${song.artist || ''}`.trim());
-          const r = await fetch(`https://lrclib.net/api/search?q=${q}`, { headers: { 'User-Agent': 'OpenKTV/1.0' } });
+          const q = encodeURIComponent(query);
+          const r = await fetch(`https://lrclib.net/api/search?q=${q}`, { headers: { 'User-Agent': 'OpenKTV/1.0' }, signal: AbortSignal.timeout(6000) });
           const list = r.ok ? await r.json() : [];
           const hit = (Array.isArray(list) ? list : []).find(x => x.syncedLyrics &&
-            (!song.artist || String(x.artistName || '').toLowerCase().includes(String(song.artist).toLowerCase()) ||
-              String(song.artist).toLowerCase().includes(String(x.artistName || '').toLowerCase())));
+            String(x.trackName || x.name || '').trim().toLowerCase() === wantTitle.toLowerCase() &&
+            (!artists.length || artists.some(a => String(x.artistName || '').toLowerCase().includes(a.toLowerCase()))));
           if (hit) {
             const parsed = parseLrc(hit.syncedLyrics);
             if (parsed.length >= 5) {
@@ -209,7 +212,7 @@ module.exports = function createLyricsRouter({ db, log }) {
       const validation = lyrics
         ? await validateWithAstra(song, lyrics)
         : { status: 'no-lyrics', provider: 'rules', confidence: 0, issues: ['没有找到匹配歌词'] };
-      const payload = { lyrics, source, validation, fetched_at: Date.now() };
+      const payload = { lookupVersion: 2, lyrics, source, validation, fetched_at: Date.now() };
       try { fs.writeFileSync(cacheFile, JSON.stringify(payload)); } catch (_) { /* 缓存失败不影响返回 */ }
       log.info('LYRICS', `《${song.title}》${lyrics ? `取到 ${lyrics.length} 行(${source})` : '未找到匹配歌词'}${validation.status !== 'passed' ? ` 校验:${validation.status}` : ''}`);
       res.json(payload);

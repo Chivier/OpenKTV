@@ -225,6 +225,10 @@ html,body{width:100%;height:100%;width:100vw;height:100vh;overflow:hidden;backgr
   display:none;flex-direction:column;align-items:center;justify-content:center;
   gap:14px;background:#000}
 #video-loading.show{display:flex}
+#video-loading.prompt{background:#0006}
+#video-loading.prompt .vl-spinner,#video-loading.prompt .vl-text{display:none}
+#start-video{font-size:20px;padding:15px 32px}
+body>#video-loading{position:fixed;z-index:55}
 .vl-spinner{width:42px;height:42px;border-radius:50%;
   border:4px solid rgba(255,255,255,.15);border-top-color:var(--ac2);
   animation:vlSpin .8s linear infinite}
@@ -809,7 +813,7 @@ html[data-layout="mobile"] .song-list-2col{grid-template-columns:1fr}
     <div id="now-col">
       <div id="now-panel" data-f onclick="enterFullscreen()">
         <video id="ktv-video" class="video-home" playsinline></video>
-        <div id="video-loading"><div class="vl-spinner"></div><div class="vl-text">加载中…</div></div>
+        <div id="video-loading"><div class="vl-spinner"></div><div class="vl-text" role="status">加载中…</div><button class="primary" id="start-video" hidden>点击播放</button></div>
         <div id="now-idle"><div class="stage-copy"><div class="stage-kicker">OPENKTV　 /　 LIVE</div><div class="stage-title">今晚<br>谁先唱？</div><p>用手机扫码，点第一首歌</p></div><span class="disc"></span></div>
         <div id="now-info"><div class="ni-t" id="ni-title">—</div><div class="ni-m" id="ni-meta">—</div></div>
 
@@ -1261,15 +1265,49 @@ function destroyHls(){if(hlsInstance){try{hlsInstance.destroy();}catch(e){}hlsIn
 // 加载一首新歌：优先用 hls.js 播放 HLS(master.m3u8 里声明的每条音轨都是独立分片，
 // 切音轨/拖进度条都不会打断视频)；hls.js 不可用但浏览器原生支持 HLS(如 Safari)则
 // 直接把 src 指过去；两者都不支持时兜底退回旧的整段直传接口(仅默认音轨，无法切换)。
+const loading=document.getElementById('video-loading');
+const startButton=document.getElementById('start-video');
+let startTimeout;
+function promptStart(retry=false){
+  clearTimeout(startTimeout);
+  if(!curSong)return;
+  syncPauseUI();
+  loading.classList.add('show','prompt');
+  startButton.hidden=false;
+  startButton.textContent=retry?'重新加载':'点击播放';
+  startButton.dataset.retry=retry?'1':'0';
+}
+function beginLoading(){
+  clearTimeout(startTimeout);
+  startButton.hidden=true;
+  loading.classList.remove('prompt');
+  loading.classList.add('show');
+  startTimeout=setTimeout(()=>promptStart(true),30000);
+}
+function playCurrent(){
+  const item=curSong;
+  video.play().catch(err=>{
+    if(item!==curSong||!video.paused||err.name==='AbortError')return;
+    promptStart(err.name!=='NotAllowedError');
+  });
+}
+startButton.onclick=e=>{
+  e.stopPropagation();
+  if(!curSong)return;
+  VoiceManager.wake(video);
+  isPaused=false;
+  if(startButton.dataset.retry==='1')loadSong(video,curSong.song_id);
+  else {beginLoading();playCurrent();}
+};
 function loadSong(v,songId){
   hideToast();
-  document.getElementById('video-loading').classList.add('show');
+  beginLoading();
   destroyHls();
   const url=`${BASE}/hls/${songId}/master.m3u8`;
   const fallbackToRaw=()=>{
     destroyHls();
     v.src=`${BASE}/stream/${songId}`;
-    if(!isPaused)v.play().catch(()=>{});
+    if(isPaused)promptStart();else playCurrent();
   };
   if(window.Hls&&Hls.isSupported()){
     // 服务端现在是"渐进式"生成 HLS：一首歌刚点开时，子播放列表(video.m3u8/
@@ -1288,14 +1326,14 @@ function loadSong(v,songId){
         fallbackToRaw();
       }
     });
-    hls.on(Hls.Events.MANIFEST_PARSED,()=>{if(!isPaused)v.play().catch(()=>{});});
+    hls.on(Hls.Events.MANIFEST_PARSED,()=>{if(isPaused)promptStart();else playCurrent();});
     hls.loadSource(url);
     hls.attachMedia(v);
     hlsInstance=hls;
   }else if(v.canPlayType('application/vnd.apple.mpegurl')){
     v.src=url;
     v.addEventListener('error',fallbackToRaw,{once:true});
-    if(!isPaused)v.play().catch(()=>{});
+    if(isPaused)promptStart();else playCurrent();
   }else{
     fallbackToRaw();
   }
@@ -1332,7 +1370,7 @@ function renderAll(){
     document.getElementById('ov-title').textContent=playing.title;
     document.getElementById('ov-artist').textContent=`${playing.artist||''} · ${playing.nickname}`;
     if(!curSong||curSong.queue_id!==playing.queue_id){curSong=playing;loadSong(video,playing.song_id);endingNotified=false;if(window.loadLyrics)loadLyrics(playing.song_id);}
-  }else{document.getElementById('now-idle').style.display='flex';video.style.display='none';document.getElementById('now-info').classList.remove('show');document.getElementById('video-loading').classList.remove('show');hideToast();curSong=null;destroyHls();video.removeAttribute('src');video.load();
+  }else{document.getElementById('now-idle').style.display='flex';video.style.display='none';document.getElementById('now-info').classList.remove('show');document.getElementById('video-loading').classList.remove('show');hideToast();clearTimeout(startTimeout);startButton.hidden=true;curSong=null;destroyHls();video.removeAttribute('src');video.load();
     if(isFS)exitKtvFullscreen();}
 }
 // 播放
@@ -1350,9 +1388,13 @@ function syncPauseUI(){
   const opLbl=document.getElementById('op-lbl');if(opLbl)opLbl.textContent=isPaused?'继续':'暂停';
 }
 video.addEventListener('play',syncPauseUI);
-video.addEventListener('playing',()=>document.getElementById('video-loading').classList.remove('show'));
+video.addEventListener('playing',()=>{
+  clearTimeout(startTimeout);
+  loading.classList.remove('show','prompt');
+  startButton.hidden=true;
+});
 video.addEventListener('pause',syncPauseUI);
-function togglePause(){VoiceManager.wake(video);if(video.paused)video.play().catch(()=>{});else video.pause();}
+function togglePause(){VoiceManager.wake(video);if(!startButton.hidden)startButton.click();else if(video.paused)playCurrent();else video.pause();}
 function cutSong(){fetch('/api/queue/next',{method:'POST'});}
 function restartSong(){VoiceManager.wake(video);video.currentTime=0;isPaused=false;video.play().catch(()=>{});showToast('重唱 🔄');}
 function toggleVoice(){
@@ -1444,7 +1486,7 @@ function restoreVideoPlayback(wasPlaying, t) {
 }
 function enterFullscreen(){if(!curSong){showToast('先点一首歌吧 🎵');return;}pushFocus();isFS=true;window.ktv_fs=true;
   var wasPlaying=!video.paused,t=video.currentTime;
-  document.body.appendChild(video);video.className='video-fs';
+  document.body.append(video,loading,document.getElementById('lyric-overlay'));video.className='video-fs';
   restoreVideoPlayback(wasPlaying,t);setTimeout(function(){restoreVideoPlayback(wasPlaying,t);},120);
   if(window.__fitViewport)window.__fitViewport();fsTap.classList.add('on');showOverlay();}
 // Bug修复：这里原来叫 exitFullscreen()，通过 onclick="exitFullscreen()" 内联属性调用时，
@@ -1471,6 +1513,7 @@ function exitKtvFullscreen(){
   isFS=false;window.ktv_fs=false;
   var wasPlaying=!video.paused,t=video.currentTime;
   video.className='video-home';video.style.width='';video.style.height='';nowPanel.insertBefore(video,nowPanel.firstChild);
+  nowPanel.append(loading,document.getElementById('lyric-overlay'));
   restoreVideoPlayback(wasPlaying,t);setTimeout(function(){restoreVideoPlayback(wasPlaying,t);},120);
   fsTap.classList.remove('on');fsOv.classList.remove('show');document.getElementById('fsq').classList.remove('open');clearTimeout(ovTimer);popFocus();}
 // Bug1修复：showOverlay 被 keydown 全局监听、moveFocus 结尾等多处频繁调用（用于顺带
@@ -1949,7 +1992,13 @@ fetch('/api/queue').then(r=>r.json()).then(d=>{queueData=d;renderAll();});
 <style>
 #lyric-overlay{position:fixed;left:0;right:0;bottom:7vh;z-index:60;display:flex;flex-direction:column;
   align-items:center;gap:8px;pointer-events:none;transition:opacity .3s}
-#lyric-overlay.hide{opacity:0}
+#now-panel #lyric-overlay{position:absolute;bottom:10px;z-index:3;gap:3px}
+#now-panel #lyric-overlay .ly-line{max-width:95%;font-size:clamp(16px,2vw,32px)}
+#now-panel #lyric-overlay .ly-next{font-size:clamp(13px,1.3vw,20px)}
+#now-panel #lyric-overlay .ly-next2{display:none}
+#now-panel:has(.has-lines:not(.hide)) #now-info{display:none}
+#now-panel:has(#video-loading.show) #lyric-overlay,#lyric-overlay:not(.has-lines){display:none}
+#lyric-overlay.hide>:not(.ly-ctrl),#lyric-overlay.hide .ly-ctrl button:not(#ly-h){display:none}
 #lyric-overlay .ly-src{font-size:14px;color:rgba(255,255,255,.45);text-shadow:0 1px 6px #000}
 #lyric-overlay .ly-line{position:relative;font-weight:900;color:rgba(255,255,255,.9);
   text-shadow:0 2px 14px rgba(0,0,0,.9);white-space:nowrap;max-width:92vw;overflow:hidden;
@@ -1973,13 +2022,14 @@ fetch('/api/queue').then(r=>r.json()).then(d=>{queueData=d;renderAll();});
 (function(){
   const ov=document.createElement('div');
   ov.id='lyric-overlay';
+  ov.addEventListener('click',event=>event.stopPropagation());
   ov.innerHTML='<div class="ly-src" id="ly-src"></div>'
     +'<div class="ly-line" id="ly-cur"><span id="ly-base"></span><span class="ly-hi" id="ly-hi"><span id="ly-hi-t"></span></span></div>'
     +'<div class="ly-progress" aria-label="当前歌词进度"><div class="ly-pfill" id="ly-pfill"></div></div>'
     +'<div class="ly-line ly-next" id="ly-n1"></div>'
     +'<div class="ly-line ly-next ly-next2" id="ly-n2"></div>'
     +'<div class="ly-ctrl"><button id="ly-m">−0.5s</button><button id="ly-p">+0.5s</button><button id="ly-h">隐藏</button></div>';
-  document.body.appendChild(ov);
+  document.getElementById('now-panel').appendChild(ov);
   if(!(window.CSS&&(CSS.supports('-webkit-background-clip','text')||CSS.supports('background-clip','text'))))ov.classList.add('no-clip');
   const el={src:ov.querySelector('#ly-src'),base:ov.querySelector('#ly-base'),hi:ov.querySelector('#ly-hi'),
     hiT:ov.querySelector('#ly-hi-t'),cur:ov.querySelector('#ly-cur'),pfill:ov.querySelector('#ly-pfill'),n1:ov.querySelector('#ly-n1'),n2:ov.querySelector('#ly-n2')};
@@ -1989,20 +2039,21 @@ fetch('/api/queue').then(r=>r.json()).then(d=>{queueData=d;renderAll();});
   ov.querySelector('#ly-p').onclick=()=>setOff(off+0.5);
   // 隐藏偏好跨歌曲记忆(localStorage);烧录字幕的"已内嵌"提示也尊重这个开关
   let userHidden=localStorage.getItem('ly_hidden')==='1';
-  if(userHidden)ov.classList.add('hide');
+  if(userHidden){ov.classList.add('hide');ov.querySelector('#ly-h').textContent='显示歌词';}
   ov.querySelector('#ly-h').onclick=()=>{
     userHidden=!userHidden;
     localStorage.setItem('ly_hidden',userHidden?'1':'0');
     ov.classList.toggle('hide',userHidden);
+    ov.querySelector('#ly-h').textContent=userHidden?'显示歌词':'隐藏';
   };
   window.loadLyrics=async function(songId){
-    const my=reqId=songId;LINES=[];el.src.textContent='';el.base.textContent='';el.hiT.textContent='';
+    const my=reqId=songId;ov.classList.remove('has-lines');LINES=[];el.src.textContent='';el.base.textContent='';el.hiT.textContent='';
     el.hi.style.width='0';el.pfill.style.width='0';el.n1.textContent='';el.n2.textContent='';
     try{
       const r=await fetch('/api/lyrics/'+my);const d=await r.json();
       if(reqId!==my)return;
       if(d.burned){if(!userHidden){el.src.textContent='✅ 逐字字幕已内嵌MV';}return;}
-      if(d.lyrics&&d.lyrics.length){LINES=d.lyrics;el.src.dataset.s=(d.validation&&d.validation.status==='review'?'⚠️ 歌词待复核 · ':'')+(d.source||'');setOff(off);}
+      if(d.lyrics&&d.lyrics.length){ov.classList.add('has-lines');LINES=d.lyrics;el.src.dataset.s=(d.validation&&d.validation.status==='review'?'⚠️ 歌词待复核 · ':'')+(d.source||'');setOff(off);}
     }catch(e){}
   };
   const video=document.getElementById('ktv-video');
