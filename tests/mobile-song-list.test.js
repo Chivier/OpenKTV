@@ -6,7 +6,7 @@ const page = fs.readFileSync('app/docker/web/mobile/index.html', 'utf8');
 const loadSongsStart = page.indexOf('async function loadSongs');
 const loadSongsEnd = page.indexOf('function searchElsewhere', loadSongsStart);
 assert(loadSongsStart >= 0 && loadSongsEnd > loadSongsStart, 'loadSongs should exist');
-const loadSongsSource = page.slice(loadSongsStart, loadSongsEnd);
+const loadSongsSource = page.slice(page.indexOf('let searchTimer'), page.indexOf("searchInput.addEventListener('input'", page.indexOf('let searchTimer'))) + page.slice(loadSongsStart, loadSongsEnd);
 
 function deferred() {
   let resolve;
