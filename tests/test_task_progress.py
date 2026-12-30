@@ -8,7 +8,8 @@ from fastapi.testclient import TestClient
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'ktv-tools'))
 # Keep the worker offline. Drive the in-memory queue explicitly below.
-with patch('threading.Thread.start'):
+import tempfile, os
+with tempfile.TemporaryDirectory() as root, patch.dict(os.environ, LIBRARY_DIR=root), patch('threading.Thread.start'):
     from app import main
 
 
@@ -103,7 +104,16 @@ class TaskProgressTest(unittest.TestCase):
              patch.object(main, '_ytdlp_download', download), \
              patch.object(main, '_finalize', return_value={'filename': 'mock'}), \
              patch.object(main, '_cleanup_staging'), self.assertRaises(StopIteration):
-            main._worker()
+            # Drain both queues synchronously at the download-to-processor handoff.
+            def handoff(item):
+                put(item)
+                item = main._ready.get_nowait()
+                with patch.object(main._ready, 'get', side_effect=[item, StopIteration]), self.assertRaises(StopIteration):
+                    main._worker()
+                self.assertTrue(item[2].is_set())
+            put = main._ready.put
+            with patch.object(main._ready, 'put', handoff):
+                main._download_worker()
         self.assertEqual(self.detail(ids[0])['error'], 'offline')
         self.assertEqual(self.detail(ids[1])['status'], 'done')
         self.assertEqual(self.detail(ids[-1])['queue_ahead'], 49)

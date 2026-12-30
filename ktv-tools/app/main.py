@@ -2,13 +2,16 @@
 
 职责刻意收窄:B站 + YouTube 搜索、yt-dlp 下载、文件名规范化后落曲库目录。
 下载最多预取一首,入库和 AI 处理保持单路串行。
-任务状态存内存,主服务前端通过 /tasks 轮询展示进度。
+下载映射随曲库持久化,主服务前端通过 /tasks 轮询展示进度。
 """
 
+import json
+import logging
 import os
 import shutil
 import queue
 import re
+import sqlite3
 import subprocess
 import sys
 import threading
@@ -17,11 +20,13 @@ import uuid
 from pathlib import Path
 from statistics import median
 
+import requests
 from fastapi import FastAPI, HTTPException, Response
 from pydantic import BaseModel
 
 from . import bilibili
 from . import lyric_engine
+from .video_identity import video_identity
 
 LIBRARY_DIR = Path(os.environ.get("LIBRARY_DIR", "/library"))
 STAGING_DIR = Path("/tmp/ktv-staging")
@@ -51,8 +56,47 @@ app = FastAPI(title="ktv-tools")
 
 tasks: dict[str, dict] = {}
 _task_q: "queue.Queue[str]" = queue.Queue()
-_tasks_lock = threading.Lock()
 _ready: queue.Queue[tuple[dict, Path | None, threading.Event]] = queue.Queue(maxsize=1)
+_tasks_lock = threading.RLock()
+TASK_DB_PATH = LIBRARY_DIR / ".openktv-downloads.sqlite3"
+_downloads: dict[str, str] = {}
+
+
+def _file_stamp(filename: str) -> list[int] | None:
+    # 删除后同名文件可能属于别的视频，不能仅凭路径命中旧映射。
+    file = LIBRARY_DIR / filename
+    try:
+        info = file.stat()
+    except FileNotFoundError:
+        return None
+    return [info.st_ino, info.st_size, info.st_mtime_ns] if file.is_file() else None
+
+
+def _save_download(task: dict):
+    # 每个视频只保留最近一次任务。下载日志和进度时间戳不需要恢复。
+    payload = {k: v for k, v in task.items() if not k.startswith("_")}
+    with sqlite3.connect(TASK_DB_PATH) as db:
+        db.execute("INSERT OR REPLACE INTO downloads(video, payload) VALUES (?, ?)",
+                   (task["video"], json.dumps(payload, ensure_ascii=False)))
+
+
+def _restore_downloads():
+    LIBRARY_DIR.mkdir(parents=True, exist_ok=True)
+    with sqlite3.connect(TASK_DB_PATH) as db:
+        db.execute("CREATE TABLE IF NOT EXISTS downloads(video TEXT PRIMARY KEY, payload TEXT NOT NULL)")
+        saved = [json.loads(row[0]) for row in db.execute("SELECT payload FROM downloads")]
+    for task in sorted(saved, key=lambda item: item["created_at"]):
+        tid = task["id"]
+        tasks[tid] = task
+        _downloads[task["video"]] = tid
+        if task["status"] not in ("done", "failed"):
+            task.update(status="queued", progress=0)
+            _task_q.put(tid)
+
+
+def _has_file(task: dict) -> bool:
+    result = task.get("result")
+    return bool(result and task.get("stamp") and task["stamp"] == _file_stamp(result["filename"]))
 
 
 def _register(payload: dict) -> str:
@@ -68,6 +112,9 @@ def _register(payload: dict) -> str:
         **payload,
     }
     with _tasks_lock:
+        if "video" in task:
+            _save_download(task)
+            _downloads[task["video"]] = tid
         tasks[tid] = task
         _task_q.put(tid)
     return tid
@@ -77,7 +124,7 @@ def _stage(task: dict, status: str, progress: int | None = None, error: str | No
     with _tasks_lock:
         now = time.time()
         previous = task["status"]
-        task["stage_seconds"][previous] = max(0, now - task["stage_started_at"])
+        task["stage_seconds"][previous] = task["stage_seconds"].get(previous, 0) + max(0, now - task["stage_started_at"])
         task.update(status=status, stage_started_at=now)
         if progress is not None:
             task["progress"] = progress
@@ -88,7 +135,13 @@ def _stage(task: dict, status: str, progress: int | None = None, error: str | No
 
 
 def _fail(task: dict, error: Exception):
-    _stage(task, "failed", error=str(error)[:500])
+    with _tasks_lock:
+        _stage(task, "failed", error=str(error)[:500])
+        if "video" in task:
+            try:
+                _save_download(task)
+            except sqlite3.Error:
+                logging.exception("无法记录失败任务 %s", task["id"])
 
 
 def _download_worker():
@@ -100,7 +153,7 @@ def _download_worker():
             continue
         downloaded = None
         try:
-            if task.get("kind") not in ("separate", "lyricize", "audio2mv"):
+            if task.get("kind") not in ("separate", "lyricize", "audio2mv") and not _has_file(task):
                 _stage(task, "downloading")
                 downloaded = _ytdlp_download(task)
                 _stage(task, "queued")
@@ -136,13 +189,20 @@ def _worker():
             _task_q.task_done()
 
 
-def _run_download_task(task: dict, downloaded: Path):
-    _stage(task, "moving")
-    task["result"] = _finalize(downloaded, task)
+def _run_download_task(task: dict, downloaded: Path | None):
+    if downloaded is not None:
+        _stage(task, "moving")
+        task["result"] = _finalize(downloaded, task)
+        task["stamp"] = _file_stamp(task["result"]["filename"])
+        if "video" in task:
+            _save_download(task)
     # 单音轨且开启自动分离:同一任务接续 Demucs 阶段,产出双音轨后才算 done。
     if task["result"].get("audio_tracks") == 1 and AUTO_SEPARATE:
         merged = _separate_and_merge(LIBRARY_DIR / task["result"]["filename"], task)
         task["result"].update(merged)
+        task["stamp"] = _file_stamp(merged["filename"])
+        if "video" in task:
+            _save_download(task)
     final_path = LIBRARY_DIR / task["result"]["filename"]
     if not AUTO_LYRICS:
         task["result"]["lyrics"] = "off"  # 全局开关关闭,浮层歌词接管
@@ -152,7 +212,11 @@ def _run_download_task(task: dict, downloaded: Path):
         task["result"]["lyrics"] = "native-ktv"
     elif task["result"].get("audio_tracks") == 2:
         task["result"].update(_burn_lyrics(final_path, task))
-    _stage(task, "done", 100)
+    with _tasks_lock:
+        task["stamp"] = _file_stamp(final_path.name)
+        _stage(task, "done", 100)
+        if "video" in task:
+            _save_download(task)
 
 
 def _run_separate_task(task: dict):
@@ -209,10 +273,6 @@ def _run_lyricize_task(task: dict):
     info = _burn_lyrics(src, task)
     task["result"] = {"filename": src.name, "audio_tracks": _probe_audio_tracks(src), **info}
     _stage(task, "done", 100)
-
-
-threading.Thread(target=_worker, daemon=True).start()
-threading.Thread(target=_download_worker, daemon=True).start()
 
 
 # ---------- 搜索 ----------
@@ -283,7 +343,6 @@ def _youtube_search(q: str, limit: int) -> list[dict]:
         )
         if out.returncode != 0:
             return []
-        import json
         data = json.loads(out.stdout or "{}")
     except Exception:
         return []
@@ -342,16 +401,22 @@ def download(body: DownloadBody):
     if not title:
         raise HTTPException(400, "歌名为空")
     ktv_source = body.ktv or bool(re.search(r"KTV|卡拉OK|卡拉ok| Karaoke", body.title, re.I))
-    tid = _register(
-        {
-            "url": body.url,
-            "artist": artist,
-            "title": title,
-            "quality": body.quality,
-            "ktv_source": ktv_source,
-        }
-    )
-    return {"task_id": tid}
+    try:
+        key, url = video_identity(body.url)
+    except ValueError as exc:
+        raise HTTPException(400, str(exc)) from exc
+    except requests.RequestException as exc:
+        raise HTTPException(502, "B 站短链接解析失败") from exc
+    with _tasks_lock:
+        old = tasks.get(_downloads.get(key))
+        if old and old["status"] != "failed":
+            if old["status"] != "done" or _has_file(old):
+                return {"task_id": old["id"], "reused": True}
+        payload = {"video": key, "url": url, "artist": artist, "title": title,
+                   "quality": body.quality, "ktv_source": ktv_source}
+        if old and _has_file(old):
+            payload.update(result=old["result"].copy(), stamp=old["stamp"])
+        return {"task_id": _register(payload), "reused": False}
 
 
 def _clean_env() -> dict:
@@ -477,8 +542,9 @@ def _finalize(file: Path, task: dict) -> dict:
     ext = file.suffix.lower() or ".mp4"
     LIBRARY_DIR.mkdir(parents=True, exist_ok=True)
     target = LIBRARY_DIR / f"{name}{ext}"
-    if target.exists():
-        target = LIBRARY_DIR / f"{name} [{task.get('url', '').rstrip('/').split('/')[-1][:24]}]{ext}"
+    # 同名不同视频和分 P 还要避开分离后的 MKV，防止覆盖另一条映射。
+    if target.exists() or target.with_suffix(".mkv").exists():
+        target = LIBRARY_DIR / f"{name} [{task['id']}]{ext}"
     shutil.move(str(file), str(target))
     target = Path(target)
     return {
@@ -821,8 +887,10 @@ def _task_views(detail_id: str | None = None):
         view["queue_ahead"] = ahead if queued else 0
         view["eta_seconds"] = 0 if status == "done" else None
         if status not in ("done", "failed"):
-            times[status] = max(0, now - task["stage_started_at"])
+            times[status] = times.get(status, 0) + max(0, now - task["stage_started_at"])
             stage = ("preparing" if task.get("kind") else "downloading") if queued else status
+            if queued and ("downloading" in times or task.get("stamp")):
+                stage = "moving" if not task.get("stamp") else "separating"
             history = samples.get((task.get("kind"), task.get("ktv_source"), stage), [])
             # 前序耗时未知、样本不足或已经超出估计时，不给出虚假的倒计时。
             if wait is not None and len(history) >= 2:
@@ -853,3 +921,9 @@ def get_task(tid: str):
 @app.get("/health")
 def health():
     return {"ok": True, "library": str(LIBRARY_DIR)}
+
+
+# 所有处理函数就绪后再消费重启时恢复的任务。
+_restore_downloads()
+threading.Thread(target=_worker, daemon=True).start()
+threading.Thread(target=_download_worker, daemon=True).start()

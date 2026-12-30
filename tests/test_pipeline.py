@@ -1,6 +1,7 @@
 """Offline worker integration checks. Run with python3 tests/test_pipeline.py."""
 
 import io
+import os
 import sys
 import tempfile
 import threading
@@ -13,12 +14,16 @@ from unittest.mock import Mock, patch
 # Only the HTTP decorators and unrelated search/lyrics modules need stubs.
 api = Mock()
 api.get = api.post = lambda path: lambda fn: fn
-with patch.dict(sys.modules, {
+with tempfile.TemporaryDirectory() as root, patch.dict(os.environ, LIBRARY_DIR=root), patch.dict(sys.modules, {
     "fastapi": SimpleNamespace(FastAPI=lambda **kw: api, HTTPException=Exception, Response=object),
     "pydantic": SimpleNamespace(BaseModel=object),
     "app.bilibili": Mock(), "app.lyric_engine": Mock(),
 }), patch.object(sys, "path", [str(Path(__file__).resolve().parents[1] / "ktv-tools"), *sys.path]):
-    from app import main
+    # Other test suites import app.main with both workers disabled.
+    import importlib.util
+    spec = importlib.util.spec_from_file_location('app.pipeline_main', Path(__file__).resolve().parents[1] / 'ktv-tools/app/main.py')
+    main = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(main)
 
 
 def wait_for(condition):
