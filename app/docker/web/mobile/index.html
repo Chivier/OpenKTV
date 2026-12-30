@@ -99,7 +99,7 @@
   <h1>在线搜歌</h1>
   <div class="search-box">
     <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M10 3a7 7 0 1 0 .01 0M15 15l6 6"/></svg>
-    <input id="online-input" placeholder="搜 B站 / YouTube 上的 MV">
+    <input id="online-input" placeholder="搜歌名或粘贴 B 站 / YouTube 链接" autocapitalize="none" spellcheck="false">
   </div>
   <div class="online-bar">
     <div class="seg">
@@ -112,7 +112,7 @@
       <option value="1080">1080P 高清</option>
     </select>
   </div>
-  <div id="online-list" style="margin-top:12px"></div>
+  <div id="online-list" aria-live="polite" style="margin-top:12px"></div>
 </div>
 
 <!-- ====== AI ASSISTANT TAB ====== -->
@@ -396,29 +396,47 @@ function showToast(msg){
 let onlineSource='bilibili', onlineTimer, tasksTimer, lastDoneTitles={}, taskBtns={};
 const onlineInput=document.getElementById('online-input');
 
-function setOnlineSource(s){
+let onlineRequest;
+function setOnlineSource(s, refresh=true){
   onlineSource=s;
   document.getElementById('seg-bili').classList.toggle('on',s==='bilibili');
   document.getElementById('seg-yt').classList.toggle('on',s==='youtube');
-  if(onlineInput.value.trim()) onlineSearch();
+  if(refresh && onlineInput.value.trim()) onlineSearch();
 }
 onlineInput.addEventListener('input',()=>{
   clearTimeout(onlineTimer);
-  onlineTimer=setTimeout(()=>onlineSearch(),400);
+  onlineRequest?.abort();
+  document.getElementById('online-list').replaceChildren();
+  if(onlineInput.value.trim()) onlineTimer=setTimeout(onlineSearch,400);
+});
+onlineInput.addEventListener('keydown',e=>{
+  if(e.key==='Enter' && !e.isComposing) onlineSearch();
 });
 async function onlineSearch(){
+  clearTimeout(onlineTimer);
+  onlineRequest?.abort();
   const q=onlineInput.value.trim();
-  if(!q){document.getElementById('online-list').innerHTML='';return;}
   const el=document.getElementById('online-list');
-  el.innerHTML='<div style="color:var(--sub);text-align:center;padding:26px;font-size:13px">搜索中…</div>';
-  const source = onlineSource==='youtube' ? 'youtube' : 'bilibili';
+  el.replaceChildren();
+  if(!q) return;
+  const {signal}=onlineRequest=new AbortController();
+  const status=document.createElement('div');
+  status.className='online-h';
+  status.textContent=/https?:\/\/|^(?:[\w.]+\.)?(?:bilibili\.com|youtube\.com|b23\.tv|youtu\.be)\//i.test(q)?'正在读取视频信息…':'搜索中…';
+  el.append(status);
   try{
-    const res=await fetch(`/api/online/search?q=${encodeURIComponent(q)}&source=${source}`);
+    const res=await fetch(`/api/online/search?q=${encodeURIComponent(q)}&source=${onlineSource}`,{signal});
     const data=await res.json();
+    if(signal.aborted) return;
     if(!res.ok) throw new Error(data.error||res.status);
-    renderOnline(data.results||[], source);
+    if(data.direct) setOnlineSource(data.source,false);
+    renderOnline(data.results||[],data.source);
+    if(data.direct){
+      status.textContent='已识别视频链接 · 选择清晰度后点「下载」入库';
+      el.prepend(status);
+    }
   }catch(e){
-    el.innerHTML=`<div style="color:#888;text-align:center;padding:26px;font-size:13px">搜索失败:${escHtml(String(e.message||e))}</div>`;
+    if(!signal.aborted) status.textContent=e.message||'读取失败，请重试';
   }
 }
 function renderOnline(list, source){

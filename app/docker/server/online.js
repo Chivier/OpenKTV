@@ -1,5 +1,5 @@
 // 在线搜索/下载 —— 融合改造新增模块(feature/online-fusion)。
-// 仅为 OpenKTV 主服务与 ktv-tools 工具服务之间的代理层:搜索、封面、
+// 主服务解析视频链接，其他请求转发给 ktv-tools:搜索、封面、
 // 下载下单、任务进度。真正的搜索/yt-dlp 下载都在 ktv-tools 容器里,
 // 主服务只转发,不在本镜像里引入 Python/网络依赖。
 //
@@ -7,6 +7,7 @@
 // 直接用服务名:http://ktv-tools:9000
 const express = require('express');
 const log = require('./logger');
+const { parseLink, preview } = require('./video-link');
 
 const router = express.Router();
 const TOOLS_URL = (process.env.TOOLS_URL || 'http://ktv-tools:9000').replace(/\/$/, '');
@@ -27,6 +28,20 @@ async function toolsJSON(path, options = {}) {
 router.get('/search', async (req, res) => {
   const q = String(req.query.q || '').trim();
   if (!q) return res.status(400).json({ error: '关键词为空' });
+  let link;
+  try {
+    link = parseLink(q);
+  } catch {
+    return res.status(400).json({ error: '请粘贴 B 站或 YouTube 的单个视频链接' });
+  }
+  if (link) {
+    try {
+      const video = await preview(link);
+      return res.json({ source: video.source, direct: true, results: [video] });
+    } catch {
+      return res.status(422).json({ error: '无法读取视频，请检查链接、分 P 和公开状态后重试' });
+    }
+  }
   const source = ['auto', 'bilibili', 'youtube'].includes(req.query.source)
     ? req.query.source : 'auto';
   try {
