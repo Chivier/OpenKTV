@@ -99,6 +99,19 @@ def fetch_lrc(title: str, artist: str) -> tuple[str, str] | None:
                 return lrc, f"QQ音乐 · {arts}《{pick.get('songname')}》"
     except Exception:
         pass
+
+    # LRCLIB 公开 LRC 兜底。网易云或 QQ 音乐不可用时仍可完成常见歌曲的逐字字幕。
+    try:
+        r = s.get('https://lrclib.net/api/search', params={'q': f'{title} {artist}'.strip()}, timeout=10)
+        rows = r.json() if r.ok else []
+        pick = next((it for it in rows if it.get('syncedLyrics') and (
+            not artist or str(artist).lower() in str(it.get('artistName', '')).lower() or
+            str(it.get('artistName', '')).lower() in str(artist).lower()
+        )), None)
+        if pick:
+            return pick['syncedLyrics'], f"LRCLIB · {pick.get('artistName', '')}《{pick.get('trackName') or pick.get('name') or title}》"
+    except Exception:
+        pass
     return None
 
 

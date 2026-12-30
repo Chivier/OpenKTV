@@ -812,6 +812,8 @@ def audio2mv(body: AudioBody):
 
 class LyricizeBody(BaseModel):
     filename: str
+    title: str = ""
+    artist: str = ""
 
 
 @app.post("/lyricize")
@@ -825,7 +827,9 @@ def lyricize(body: LyricizeBody):
         raise HTTPException(400, "先补伴唱(双音轨)才能精准对齐歌词")
     if (LIBRARY_DIR / f"{fname}.ktv-ok").exists():
         return {"task_id": None, "skipped": True}
-    artist, title = _guess_artist_title("", src.stem)
+    guessed_artist, guessed_title = _guess_artist_title(body.artist, body.title or src.stem)
+    artist = body.artist.strip() or guessed_artist
+    title = body.title.strip() or guessed_title
     tid = _register({"kind": "lyricize", "file": fname, "artist": artist, "title": title or fname})
     return {"task_id": tid}
 

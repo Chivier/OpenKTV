@@ -133,10 +133,11 @@ router.post('/lyricize', async (req, res) => {
   const rel = raw.replace(/^library[^/]+\//, '');
   if (!rel) return res.status(400).json({ error: 'filename 必填' });
   try {
+    const input = req.body || {};
     const r = await toolsJSON('/lyricize', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ filename: rel }),
+      body: JSON.stringify({ filename: rel, title: input.title || '', artist: input.artist || '' }),
     });
     if (!r.body.skipped) log.info('ONLINE', `歌词内嵌下单: ${rel}`);
     res.status(r.status).json(r.body);
